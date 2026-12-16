@@ -115,7 +115,7 @@ dt{color:var(--mut)}dd{margin:0;font-weight:700}
 const GP = (() => {
   const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
   const f2 = v => v.toFixed(2).replace('.', ',');
-  let RULE = 'min'; const setRule = r => { RULE = r; };
+  let RULE = 'min'; const TREPPE = false; // Treppenturm: vorerst aus (Entscheidung 16.12.2026) const setRule = r => { RULE = r; };
   const OVER = { eave: 0.50, verge: 0.50 }, MIN_GAP = 0.30, FIRST_MIN = 1.5, FIRST_TARGET = 2.4;
   const COMPASS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
@@ -346,7 +346,7 @@ const GP = (() => {
     }
     // external stair tower (Treppenturm 2,50 × 1,30 m) on the longest run with a free 2,50 m field; replaces the Leitergang
     let treppe = null;
-    { const opts = [];
+    if (TREPPE) { const opts = [];
       for (const r of runs) r.fields.forEach((f, i) => { if (Math.abs(f - 2.5) < 0.01 && !r.blocked[i] && r.decks[i].length) opts.push({ r, i, top: Math.max(...r.decks[i]) }); });
       opts.sort((a, b) => b.top - a.top || b.r.e.L - a.r.e.L);
       for (const o of opts) { const r = o.r, i = o.i;
@@ -355,7 +355,7 @@ const GP = (() => {
         const gT = Math.min(...pts.map(p => ground(...p)), r.G[i].go, r.G[i + 1].go), top = Math.max(...r.decks[i]);
         const levels = []; for (let y = top; y >= gT + 1.0; y -= 2) levels.unshift(+y.toFixed(3));
         r.treppe = { i, gT, top, levels }; treppe = { run: r, i, levels, gT }; break; } }
-    for (const r of runs) r.leiter = null; // Leitergang replaced by the stair tower
+    if (treppe) for (const r of runs) r.leiter = null; // Leitergang replaced by the stair tower
     // Umlauf: run ends that continue into a neighbouring run at the same level stay open (no Stirnseitenschutz)
     const deckAt = (q, X, Z, y) => { const e = q.e, s = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1];
       if (o < 0.25 || o > 1.0) return false; for (let k = 0; k < q.fields.length; k++) if (s >= q.bnd[k] - 0.05 && s <= q.bnd[k + 1] + 0.05 && q.decks[k].includes(y)) return true; return false; };

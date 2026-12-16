@@ -43,8 +43,8 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 - Dachgerüst (wie Rux-Konfigurator): Schutzwand 2,00 m an den Traufen mit durchgehendem Schutznetz je Laufabschnitt, Schutzwandpfosten je Stiel, Netz-Endpfosten an beiden Enden; Ortgang: gestufte Giebelfelder unter der Dachlinie mit normalem Geländer, keine verlängerten Pfosten. Flachdach (roofType 1000 oder < 5°): umlaufend Seitenschutz bis 1,00 m über Dachkante, keine Schutzwand.
 - Mehrteilige Gebäude: eingerüstet wird der gemeinsame Außenumriss aller Gebäudeteile (`GP.outline`).
 - Bäume: Spitze im Oberflächenmodell > 3,5 m über Gelände **und** grün im Luftbild (Excess Green ≥ 0,06). Filtert Materialstapel, Regale, Kräne.
-- Zugang: außenliegender Treppenturm 2,50 × 1,30 m (zwei Rahmenbreiten) am Feld mit der höchsten Lage (meist Giebelmitte), Treppenläufe im Wechsel, Podest auf jeder Lage; ersetzt den Leitergang.
-- Photovoltaik: Gerüst mit Fangnetz an der Traufseite; vorausgewählt ist die Seite, die am meisten nach Süden zeigt (Flachdach: alle Seiten), der Kunde kann ändern. Treppenturm sitzt an einer gewählten Seite.
+- Zugang: Leitergang im zweiten Feld der längsten Seite. Ein außenliegender Treppenturm ist im Code vorbereitet (`TREPPE` in layout.js), aber vorerst abgeschaltet.
+- Photovoltaik: Gerüst mit Fangnetz an der Traufseite; vorausgewählt ist die Seite, die am meisten nach Süden zeigt (Flachdach: alle Seiten), der Kunde kann ändern.
 
 ## Bekannte Lücken / Ideen für Mike
 
