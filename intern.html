@@ -182,7 +182,7 @@ const GP = (() => {
     let best = null;
     const maxSh = kind === 'dach' ? 0.5 : 1.0;
     for (let k = 0; k <= Math.round(maxSh / 0.05); k++) { const sh = k * 0.05, m = layoutAt(raw, kind, sh);
-      const fs = m.firsts.filter(v => v !== null); const sc = fs.reduce((a, v) => a + (v - FIRST_TARGET) ** 2 + (v > 2.8 ? 4 : 0) + (v > 2.6 ? 1 : 0), 0) / (fs.length || 1) + sh * 0.02;
+      const fs = m.firsts.filter(v => v !== null); const sc = fs.reduce((a, v) => a + (v - FIRST_TARGET) ** 2 + (v > 2.8 ? 4 : 0) + (v > 2.6 ? 1 : 0), 0) / (fs.length || 1) + sh * 0.02 + 3 * (m.versatz || 0) / (fs.length || 1);
       if (!best || sc < best.sc - 1e-9) best = { sc, m }; }
     return best.m;
   }
@@ -397,7 +397,7 @@ const GP = (() => {
     if (treppe) flags.push(['Treppenturm', `Außenliegender Treppenturm 2,50 × 1,30 m an der ${treppe.run.name} mit ${treppe.levels.length} Treppenläufen bis zur obersten Lage. Platz vor dem Gerüst (rund 1,30 m zusätzlich) vor Ort prüfen.`]);
     flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, treppe, TOP, shift, firsts, stats, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { versatz, F, runs, counts, total, flags, treppe, TOP, shift, firsts, stats, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
   return { layout, setRule, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();
