@@ -71,3 +71,6 @@ async function renderPreis(model) { if (model) LAST = model; if (!LAST || !RAW) 
   out.className = ''; out.innerHTML = `<table>${rows.join('')}</table>` + (P.hinweise.length ? `<p class="note">${P.hinweise.map(h => '• ' + h).join('<br>')}</p>` : '') + '<p class="note">Fläche nach ATV DIN 18451: je Feld Länge × Höhe vom tiefsten Geländepunkt bis Oberkante Seitenschutz (oberste Lage + 1,00 m). Alles netto.</p>';
   const tds = out.querySelectorAll('tr:not(.pside):not(.ptot) td:first-child'); P.pos.forEach((p, k) => tds[k].textContent = p[0]);
 }
+
+$('hausAus').onclick = () => { HAUS_AUS = !HAUS_AUS; $('hausAus').setAttribute('aria-pressed', HAUS_AUS); hausZeigen(); };
+$('detail').onclick = () => { DETAIL = !DETAIL; $('detail').setAttribute('aria-pressed', DETAIL); if (RAW) showModel(false); };

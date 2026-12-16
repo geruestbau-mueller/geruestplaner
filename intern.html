@@ -47,7 +47,7 @@ select,.cfg input{font:15px Archivo,sans-serif;padding:8px 10px;border:1px solid
 <div class="chips" id="chips"></div><div id="tags"></div><div id="status" hidden></div>
 <div class="bar" id="bar" hidden>
 <button id="kMaler" aria-pressed="true">Malergerüst</button><button id="kDach" aria-pressed="false">Dachgerüst</button><span class="sep"></span>
-<button id="mKunde" aria-pressed="true">Kunde</button><button id="mKol" aria-pressed="false">Kolonne</button><span class="sep"></span>
+<button id="mKunde" aria-pressed="true">Kunde</button><button id="mKol" aria-pressed="false">Kolonne</button><button id="hausAus" aria-pressed="false">Haus ausblenden</button><button id="detail" aria-pressed="false">Detail Rux Super</button><span class="sep"></span>
 <label for="ueber">Dachüberstand <input id="ueber" type="number" min="0" max="1.5" step="0.05" value="0.50" style="width:76px;min-height:36px;padding:4px 8px;font-size:15px"> m</label><span class="sep"></span><label for="lift">Aufbau <input id="lift" type="range" min="0" max="4" value="4"></label><button id="play">Abspielen</button><span class="sep"></span>
 <button id="spin" aria-pressed="false">Rundflug</button><button data-cam="iso">Übersicht</button><button data-cam="top">Draufsicht</button>
 </div></section>
@@ -533,12 +533,14 @@ function init3d() {
     for (const t of tags) { if (t.el.hidden) continue; const back = t.n && ((cam.position.x - t.p[0]) * t.n[0] + (cam.position.z - t.p[2]) * t.n[1]) < 0 && cam.position.y - t.p[1] < 25; v.set(...t.p).project(cam); const vis = !back && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; t.el.style.display = vis ? '' : 'none'; if (vis) { t.el.style.left = ((v.x + 1) / 2 * w) + 'px'; t.el.style.top = ((1 - v.y) / 2 * h) + 'px'; } } };
   requestAnimationFrame(loop);
 }
+let DETAIL = false, HAUS_AUS = false;
+function hausZeigen() { if (root) root.traverse(o => { if (o.userData && o.userData.haus) o.visible = !HAUS_AUS; }); }
 let tween = null, spinning = false, STIL_INIT = false, STIL_DONE = false;
 const BAEUME = (() => { try { return new URLSearchParams(location.search).get('baeume') === '1'; } catch (e) { return false; } })(); // Bäume nur mit ?baeume=1 zeichnen; der Hinweis „Bäume am Gerüst“ bleibt
 const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
 const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
   steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
-  chim: M(0x8a4b3c), stair: M(0xb9c0c7, { metalness: 0.4, roughness: 0.5 }), stairRail: M(0xffc400), endpost: M(0x5d666e, { metalness: 0.5, roughness: 0.45 }), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+  chim: M(0x8a4b3c), stair: M(0xb9c0c7, { metalness: 0.4, roughness: 0.5 }), stairRail: M(0xffc400), endpost: M(0x5d666e, { metalness: 0.5, roughness: 0.45 }), trunk: M(0x6b4b33), claw: M(0x3d4349, { metalness: 0.5, roughness: 0.5 }), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
 // ---------- Darstellungsstil (Vorschläge 16.12.2026): ?stil=heute | luftbild | realistisch | modell ----------
 const STIL = (() => { try { const v = new URLSearchParams(location.search).get('stil'); return ['heute', 'luftbild', 'realistisch', 'modell'].includes(v) ? v : 'heute'; } catch (e) { return 'heute'; } })();
 const putzTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#efe9dd'; g.fillRect(0, 0, 256, 256);
@@ -571,7 +573,7 @@ function building(b, F, roofM, wallM, parent, over, dop) {
     const pos = []; for (const t of tris) for (const k of t) { const p = poly[k]; pos.push(p[0], p[2], p[1]); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     if (dop) { const uvs = []; for (const t of tris) for (const k of t) { const w = poly0[k]; uvs.push((w[0] - dop.x0) / dop.n, (w[1] - dop.y0) / dop.n); } g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); }
-    g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+    g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; m.userData.haus = 1; parent.add(m);
     const pl = GP.planeOf(poly.map(p => [p[0], p[1], p[2]])), p2 = poly.map(p => [p[0], p[1]]);
     for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q, pl, p2]); } }
   // roof overhang (not in LoD2): extend each outer roof edge outward along its own roof plane
@@ -587,12 +589,12 @@ function building(b, F, roofM, wallM, parent, over, dop) {
       pos.push(v[0], v[2], v[1], w1[0], a[0][2](...w1), w1[1], c[0], cy, c[1], v[0], v[2], v[1], c[0], cy, c[1], w2[0], a[1][2](...w2), w2[1]); }
     if (pos.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
       if (dop) { const uvs = []; for (let i = 0; i < pos.length; i += 3) { const [E, N] = F.world(pos[i], pos[i + 2]); uvs.push((E - dop.x0) / dop.n, (N - dop.y0) / dop.n); } g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); }
-      g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m); } }
+      g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; m.userData.haus = 1; parent.add(m); } }
   const pos = [], y0 = b.base - Z0 - 2; for (const k in edges) { if (edges[k].length > 1) continue; const [p, q] = edges[k][0];
     pos.push(p[0], y0, p[1], q[0], y0, q[1], q[0], q[2], q[1], p[0], y0, p[1], q[0], q[2], q[1], p[0], p[2], p[1]); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   { const uv = []; for (let i = 0; i < pos.length; i += 18) { const L2 = Math.hypot(pos[i + 3] - pos[i], pos[i + 5] - pos[i + 2]) / 3, h0 = pos[i + 1] / 3; uv.push(0, h0, L2, h0, L2, pos[i + 7] / 3, 0, h0, L2, pos[i + 7] / 3, 0, pos[i + 16] / 3); } g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); }
-  g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+  g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; m.userData.haus = 1; parent.add(m);
 }
 function buildScene(raw, model) {
   disposeTree(root); root = new T.Group(); scene.add(root);
@@ -615,6 +617,7 @@ function buildScene(raw, model) {
     if (d.type === 'Gaube') { add(new T.BoxGeometry(w, hb, dd), mat.wall, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); add(new T.BoxGeometry(w + 0.3, 0.15, dd + 0.3), mat.roof, (d.x0 + d.x1) / 2, d.top + 0.07, (d.z0 + d.z1) / 2, root); }
     else add(new T.BoxGeometry(Math.min(w, 0.8), hb, Math.min(dd, 0.8)), mat.chim, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); }
   for (const o of raw.others) building(o, F, roofN, mat.nb, root, null, dopR);
+  root.children.forEach(c => { if (c !== tm) c.userData.haus = 1; });
   for (const [E, N, h] of (BAEUME ? raw.trees.filter(t => t[2] >= 5).slice(0, 10) : [])) { const [X, Z] = F.loc(E, N); /* nur die 10 höchsten Bäume zeichnen, der Hinweis „Bäume am Gerüst“ prüft weiter alle */ const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
     add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
     if (STIL === 'realistisch') { let sd = Math.abs(Math.sin(E * 12.9898 + N * 78.233)) * 1e4; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
@@ -642,13 +645,19 @@ function buildScaffold(model, kind) {
         for (let y = st.foot; y < st.top - 0.01; y += 2) bar([x, Math.max(y, lg.fb), z], [x, y + 2, z], mat.steel, lifts[Math.max(0, li(y + 2))]);
         bar([x, st.top, z], [x, st.top + 1, z], mat.steel, lifts[li(st.top)]); }
       const pi = st.legs[0].p, po = st.legs[1].p; for (const y of st.levels) bar([pi[0], y, pi[1]], [po[0], y, po[1]], mat.steel, lifts[li(y)], 0.03);
+      if (DETAIL) { const dx = po[0] - pi[0], dz = po[1] - pi[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w;
+        for (const y of st.levels) { const L = lifts[li(y)]; bar([pi[0], y - 0.32, pi[1]], [pi[0] + ux * 0.16, y, pi[1] + uz * 0.16], mat.steel, L, 0.014); bar([po[0], y - 0.32, po[1]], [po[0] - ux * 0.16, y, po[1] - uz * 0.16], mat.steel, L, 0.014);
+          const lo = st.levels[0]; if (y > lo + 0.01 || st.foot < y - 1.99) { for (const q of [pi, po]) add(new T.CylinderGeometry(0.034, 0.034, 0.09, 10), mat.claw, q[0], y - 2 + 0.05, q[1], L, false); } }
+        for (const lg of st.legs) { add(new T.CylinderGeometry(0.045, 0.045, 0.05, 6), mat.claw, lg.p[0], Math.max(lg.fb - 0.08, lg.gb + 0.1), lg.p[1], lifts[0], false); add(new T.BoxGeometry(0.15, 0.008, 0.15), mat.claw, lg.p[0], lg.gb + 0.004, lg.p[1], lifts[0], false); } }
       if (j % 2 === 0) { const y = st.top, w = pAt(r.bnd[j], 0.0); bar([pi[0], y + 0.3, pi[1]], [w[0], y + 0.3, w[1]], mat.anchor, kol, 0.035); } });
     const ang = Math.atan2(e.u[1], e.u[0]);
     r.fields.forEach((f, i) => { const a0 = r.bnd[i], a1 = r.bnd[i + 1], am = (a0 + a1) / 2; const ds = r.decks[i]; if (!ds.length) return;
       { const q = pAt(am, 1.4); tags.push({ p: [q[0], Math.min(...ds) - 0.9, q[1]], t: f2(f), c: 'fl', kol: true, n: e.n }); }
       const [cx, cz] = pAt(am, 0.625);
       ds.forEach(y => { const L = lifts[li(y)]; const lead = r.leiter === i;
-        const d = add(new T.BoxGeometry(f - 0.04, 0.06, 0.62), lead ? mat.hatch : mat.deck, cx, y + 0.03, cz, L); d.rotation.y = -ang;
+        if (DETAIL && !lead) { for (const o of [0.465, 0.785]) { const [bx, bz] = pAt(am, o); const pk = add(new T.BoxGeometry(f - 0.06, 0.05, 0.305), mat.deck, bx, y + 0.035, bz, L); pk.rotation.y = -ang;
+            for (const aa of [a0 + 0.035, a1 - 0.035]) { const [hx, hz] = pAt(aa, o); const cl = add(new T.BoxGeometry(0.05, 0.07, 0.29), mat.claw, hx, y + 0.03, hz, L, false); cl.rotation.y = -ang; } } }
+        else { const d = add(new T.BoxGeometry(f - 0.04, 0.06, 0.62), lead ? mat.hatch : mat.deck, cx, y + 0.03, cz, L); d.rotation.y = -ang; }
         if (r.blocked[i]) { const o = add(new T.BoxGeometry(f, 0.08, 0.66), mat.warn, cx, y + 0.045, cz, kol); o.rotation.y = -ang; }
         const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95); for (const h of [0.5, 1.0]) bar([p0[0], y + h, p0[1]], [p1[0], y + h, p1[1]], mat.steel, L, 0.022);
         const [tx, tz] = pAt(am, 0.93); const tb = add(new T.BoxGeometry(f - 0.04, 0.15, 0.03), mat.toe, tx, y + 0.135, tz, L); tb.rotation.y = -ang;
@@ -688,7 +697,7 @@ function buildScaffold(model, kind) {
       for (const off of [-0.32, 0.32]) { const q0 = pAt(sa, lane + off), q1 = pAt(sb, lane + off); bar([q0[0], yb + 1.0, q0[1]], [q1[0], y + 1.0, q1[1]], mat.stairRail, L, 0.022); } });
     const [tx, tz] = pAt((s0 + s1) / 2, 3.0); tags.push({ p: [tx, top + 2.2, tz], t: 'Treppenturm', c: '', kol: true }); }
   for (const t of tags) { const el = document.createElement('div'); el.className = 'tag ' + t.c; el.textContent = t.t; t.el = el; $('tags').appendChild(el); }
-  afterScaffold();
+  hausZeigen(); afterScaffold();
 }
 // ---------- Preislogik 2027 (Entwurf 16.12.2026) ----------
 // Montage = Einsatzpauschale + Gerüstfläche × m²-Satz × Höhenfaktor (Höhenfaktor nur privat)
@@ -834,6 +843,9 @@ async function renderPreis(model) { if (model) LAST = model; if (!LAST || !RAW) 
   out.className = ''; out.innerHTML = `<table>${rows.join('')}</table>` + (P.hinweise.length ? `<p class="note">${P.hinweise.map(h => '• ' + h).join('<br>')}</p>` : '') + '<p class="note">Fläche nach ATV DIN 18451: je Feld Länge × Höhe vom tiefsten Geländepunkt bis Oberkante Seitenschutz (oberste Lage + 1,00 m). Alles netto.</p>';
   const tds = out.querySelectorAll('tr:not(.pside):not(.ptot) td:first-child'); P.pos.forEach((p, k) => tds[k].textContent = p[0]);
 }
+
+$('hausAus').onclick = () => { HAUS_AUS = !HAUS_AUS; $('hausAus').setAttribute('aria-pressed', HAUS_AUS); hausZeigen(); };
+$('detail').onclick = () => { DETAIL = !DETAIL; $('detail').setAttribute('aria-pressed', DETAIL); if (RAW) showModel(false); };
 
 }
 </script>
