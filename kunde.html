@@ -652,7 +652,7 @@ function buildScene(raw, model) {
     if (d.type === 'Gaube') { add(new T.BoxGeometry(w, hb, dd), mat.wall, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); add(new T.BoxGeometry(w + 0.3, 0.15, dd + 0.3), mat.roof, (d.x0 + d.x1) / 2, d.top + 0.07, (d.z0 + d.z1) / 2, root); }
     else add(new T.BoxGeometry(Math.min(w, 0.8), hb, Math.min(dd, 0.8)), mat.chim, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); }
   for (const o of raw.others) building(o, F, roofN, mat.nb, root, null, dopR);
-  for (const [E, N, h] of raw.trees) { const [X, Z] = F.loc(E, N); const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
+  for (const [E, N, h] of raw.trees.filter(t => t[2] >= 5).slice(0, 10)) { const [X, Z] = F.loc(E, N); // nur die 10 höchsten Bäume zeichnen (Hinweis „Bäume am Gerüst“ prüft weiter alle) const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
     add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
     if (STIL === 'realistisch') { let sd = Math.abs(Math.sin(E * 12.9898 + N * 78.233)) * 1e4; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
       for (let k = 0; k < 9; k++) { const a = rnd() * 6.28, d = r * (0.2 + rnd() * 0.55), hy = 0.5 + rnd() * 0.42, rr = r * (0.45 + rnd() * 0.35); const o = add(new T.IcosahedronGeometry(rr, 2), rnd() < 0.5 ? mat.leaf : mat.leaf2, X + Math.cos(a) * d, y + h * hy, Z + Math.sin(a) * d, root); o.scale.y = 0.85; } }
