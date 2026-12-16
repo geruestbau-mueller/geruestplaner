@@ -22,7 +22,7 @@ Als claude.ai-Artefakt laufen sie nicht, weil die Sandbox dort Abrufe bei den NR
 - Luftbild: WMS DOP (wms.nrw.de).
 - 3D: three.js r128.
 
-Gemessen: Schloßfeldweg 53 → 1,7 s, Schloßfeldweg 5 → 2,7 s, Grandkaule 15 → 1,9 s.
+Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 
 ## Aufbau des Codes (`src/`)
 
