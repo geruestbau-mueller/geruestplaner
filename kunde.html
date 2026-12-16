@@ -98,6 +98,7 @@ dt{color:var(--mut)}dd{margin:0;font-weight:700}
 <button class="opt" data-k="dach" aria-pressed="false">Dach<span>Dacheindeckung, Dachrinne, Schornstein, mit Fangnetz an der Traufe</span></button>
 <button class="opt" data-k="pv" aria-pressed="false">Photovoltaik<span>Montage von Solarmodulen auf dem Dach</span></button>
 </div>
+<div id="sideBox" hidden><b>Welche Seiten brauchen ein Gerüst?</b><div class="sides" id="sides2"></div><p class="note" id="sideHint">Alle Seiten sind ausgewählt. Tippen Sie eine Seite an, um sie abzuwählen, zum Beispiel wenn dort angebaut ist oder nicht gearbeitet wird.</p></div>
 <div id="pvBox" hidden><b>Auf welche Dachseite kommen die Module?</b><div class="sides" id="sides"></div><p class="note" id="pvHint">Bitte eine oder mehrere Seiten wählen.</p></div>
 <div class="sum" id="sum" hidden>
 <div id="sumTxt"></div>
@@ -325,6 +326,7 @@ const GP = (() => {
       const G = bnd.map(s => { const pi = pAt(e, s, 0.30), po = pAt(e, s, 0.95); return { gi: ground(...pi), go: ground(...po), pi, po }; });
       const ang = Math.atan2(F.world(e.n[0], e.n[1])[0] - F.world(0, 0)[0], F.world(e.n[0], e.n[1])[1] - F.world(0, 0)[1]); // azimuth from north
       const dir = COMPASS[Math.round(((ang * 180 / Math.PI) + 360) % 360 / 45) % 8];
+      if (raw.exclude && raw.exclude.has(dir + 'seite')) continue; // vom Kunden abgewählte Seite
       const run = { e, bnd, fields: fl, G, name: dir + 'seite', decks: [], blocked: [], kindTop: [] };
       fl.forEach((f, i) => {
         const g4 = [G[i].gi, G[i].go, G[i + 1].gi, G[i + 1].go], gmin = Math.min(...g4), gmax = Math.max(...g4);
@@ -930,7 +932,7 @@ $('f').onsubmit = async ev => { ev.preventDefault(); const a = inp.value.trim();
   $('s1').hidden = true; $('app').hidden = false; $('load').hidden = false; show(null);
   try { if (!renderer) init3d();
     const raw = await fetchRaw(a, log, PICK && PICK.text === a ? PICK : null);
-    RAW = raw; opt = null; pvSides.clear(); pin = null; for (const t of tags) t.el.remove(); tags = [];
+    RAW = raw; opt = null; pvSides.clear(); ab = new Set(); for (const k in CACHE) delete CACHE[k]; pin = null; for (const t of tags) t.el.remove(); tags = [];
     MODEL = { maler: GP.layout(RAW, 'maler'), dach: GP.layout(RAW, 'dach') };
     buildScene(RAW, MODEL.maler); clearScaffold(); addPin();
     const m = MODEL.maler, rt = RAW.target.roofType, flat = rt === '1000' || m.pitch < 5;
@@ -954,39 +956,43 @@ function eaveSides() { const m = MODEL.dach, seen = [];
   return seen; }
 let timer = null;
 function grow() { clearInterval(timer); let v = 0; setLift(0); timer = setInterval(() => { v++; setLift(v); if (v >= lifts.length - 1) clearInterval(timer); }, 260); }
+let ab = new Set(); // vom Kunden abgewählte Seiten (Fassade/Dach)
+const CACHE = {};
+function modelFor(kind, excl) { const key = kind + '|' + [...excl].sort().join(','); if (!CACHE[key]) CACHE[key] = excl.size ? GP.layout(Object.assign({}, RAW, { exclude: excl }), kind) : MODEL[kind]; return CACHE[key]; }
+function sideNames(kind) { const seen = []; for (const r of MODEL[kind].runs) if (r.fields.length && !seen.includes(r.name)) seen.push(r.name); return seen; }
 function render() {
   document.querySelectorAll('.opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === opt)));
-  $('pvBox').hidden = opt !== 'pv';
+  $('pvBox').hidden = opt !== 'pv'; $('sideBox').hidden = !(opt === 'maler' || opt === 'dach');
   let model = null, kind = 'maler';
-  if (opt === 'maler') model = MODEL.maler;
-  else if (opt === 'dach') { model = MODEL.dach; kind = 'dach'; }
+  if (opt === 'maler' || opt === 'dach') { kind = opt; const names = sideNames(kind);
+    $('sides2').innerHTML = names.map(n => `<button data-s="${n}" aria-pressed="${!ab.has(n)}"></button>`).join('');
+    [...$('sides2').children].forEach(b => { b.textContent = b.dataset.s; b.onclick = () => { if (!ab.has(b.dataset.s) && ab.size >= names.length - 1) return; ab.has(b.dataset.s) ? ab.delete(b.dataset.s) : ab.add(b.dataset.s); render(); }; });
+    $('sideHint').textContent = ab.size ? `Abgewählt: ${[...ab].join(', ')}. Erneut antippen, um eine Seite wieder einzurüsten.` : 'Alle Seiten sind ausgewählt. Tippen Sie eine Seite an, um sie abzuwählen, zum Beispiel wenn dort angebaut ist oder nicht gearbeitet wird.';
+    model = modelFor(kind, ab); }
   else if (opt === 'pv') { kind = 'dach'; const s = eaveSides();
     $('sides').innerHTML = s.map(n => `<button data-s="${n}" aria-pressed="${pvSides.has(n)}"></button>`).join('');
     [...$('sides').children].forEach(b => { b.textContent = b.dataset.s; b.onclick = () => { pvAuto = false; pvSides.has(b.dataset.s) ? pvSides.delete(b.dataset.s) : pvSides.add(b.dataset.s); render(); }; });
     $('pvHint').hidden = false; $('pvHint').textContent = !pvSides.size ? 'Bitte eine oder mehrere Seiten wählen.' : pvAuto ? (MODEL.dach.flat ? 'Flachdach: Gerüst rundum vorausgewählt. Bitte prüfen.' : 'Vorausgewählt ist die Seite, die am meisten nach Süden zeigt. Bitte prüfen und bei Bedarf ändern.') : '';
-    if (pvSides.size) { const rs = MODEL.dach.runs.filter(r => pvSides.has(r.name)); if (!rs.some(r => r.treppe)) { const t = MODEL.dach.runs.find(r => r.treppe); const host = rs.slice().sort((a, b) => b.e.L - a.e.L).find(r => r.fields.length >= 3 && Math.abs(r.fields[1] - 2.5) < 0.01 && r.decks[1].length);
-        if (t && host) { const i = 1, top = Math.max(...host.decks[i]), gT = Math.min(host.G[i].go, host.G[i + 1].go), levels = []; for (let y = top; y >= gT + 1.0; y -= 2) levels.unshift(+y.toFixed(3)); const h2 = Object.assign({}, host, { treppe: { i, gT, top, levels } }); rs.splice(rs.indexOf(host), 1, h2); } }
-      model = Object.assign({}, MODEL.dach, { runs: rs.map(r => (r.treppe && !rs.includes(r)) ? r : r) }); }
-    if (model && opt === 'pv') model.runs = model.runs.map(r => r); }
+    if (pvSides.size) model = modelFor('dach', new Set(sideNames('dach').filter(n => !pvSides.has(n)))); }
   clearScaffold(); $('sum').hidden = !model; $('reqNote').hidden = true;
   if (!model) return;
   buildScaffold(model, kind); grow();
   const len = model.runs.reduce((a, r) => a + r.fields.reduce((x, y) => x + y, 0), 0), top = Math.max(...model.runs.flatMap(r => r.decks.flat()), 0);
-  const what = opt === 'maler' ? 'Fassadengerüst rund ums Haus' : opt === 'dach' ? (MODEL.dach.flat ? 'Dachgerüst mit Seitenschutz an der Dachkante' : 'Dachgerüst mit Fangnetz an der Traufe') : 'Gerüst mit Fangnetz an der Modulseite' + (pvSides.size > 1 ? 'n' : '');
+  const what = opt === 'maler' ? (ab.size ? 'Fassadengerüst an ausgewählten Seiten' : 'Fassadengerüst rund ums Haus') : opt === 'dach' ? (MODEL.dach.flat ? 'Dachgerüst mit Seitenschutz an der Dachkante' : 'Dachgerüst mit Fangnetz an der Traufe') : 'Gerüst mit Fangnetz an der Modulseite' + (pvSides.size > 1 ? 'n' : '');
   $('sumTxt').innerHTML = '<b></b><p class="note" style="margin:4px 0 0"></p>';
   $('sumTxt').firstChild.textContent = what;
   kundePreis(model, kind);
   $('sumTxt').lastChild.textContent = `Gerüstlänge ca. ${f2(len)} m, oberste Arbeitsebene ca. ${f2(top)} m. Genaue Planung nach Ihrer Anfrage durch unseren Bauleiter.`;
 }
 const PV_PREF = ['Süd', 'Südwest', 'Südost', 'West', 'Ost', 'Nordwest', 'Nordost', 'Nord'];
-document.querySelectorAll('.opt').forEach(b => b.onclick = () => { opt = b.dataset.k; pvSides.clear();
+document.querySelectorAll('.opt').forEach(b => b.onclick = () => { opt = b.dataset.k; pvSides.clear(); ab = new Set();
   if (opt === 'pv') { const s = eaveSides(); if (MODEL.dach.flat) s.forEach(x => pvSides.add(x)); else { const best = PV_PREF.map(p => s.find(x => x === p + 'seite')).find(Boolean) || s[0]; if (best) pvSides.add(best); } pvAuto = true; }
   render(); });
 $('req').onclick = () => { $('reqNote').hidden = false; };
 $('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', String(spinning)); };
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => camTo(views[b.dataset.cam]));
 window.__GP_TEST = { setRaw: r => { $('s1').hidden = true; $('app').hidden = false; if (!renderer) init3d(); RAW = r; pin = null; tags = [];
-  MODEL = { maler: GP.layout(RAW, 'maler'), dach: GP.layout(RAW, 'dach') }; buildScene(RAW, MODEL.maler); clearScaffold(); addPin();
+  for (const k in CACHE) delete CACHE[k]; ab = new Set(); MODEL = { maler: GP.layout(RAW, 'maler'), dach: GP.layout(RAW, 'dach') }; buildScene(RAW, MODEL.maler); clearScaffold(); addPin();
   $('facts').innerHTML = '<dt>Dachform</dt><dd>Test</dd>'; $('load').hidden = true; show('s2'); } };
 
 // ---------- Preis (Entwurf 2027) und Uploads ----------

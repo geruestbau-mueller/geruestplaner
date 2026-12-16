@@ -286,6 +286,7 @@ const GP = (() => {
       const G = bnd.map(s => { const pi = pAt(e, s, 0.30), po = pAt(e, s, 0.95); return { gi: ground(...pi), go: ground(...po), pi, po }; });
       const ang = Math.atan2(F.world(e.n[0], e.n[1])[0] - F.world(0, 0)[0], F.world(e.n[0], e.n[1])[1] - F.world(0, 0)[1]); // azimuth from north
       const dir = COMPASS[Math.round(((ang * 180 / Math.PI) + 360) % 360 / 45) % 8];
+      if (raw.exclude && raw.exclude.has(dir + 'seite')) continue; // vom Kunden abgewählte Seite
       const run = { e, bnd, fields: fl, G, name: dir + 'seite', decks: [], blocked: [], kindTop: [] };
       fl.forEach((f, i) => {
         const g4 = [G[i].gi, G[i].go, G[i + 1].gi, G[i + 1].go], gmin = Math.min(...g4), gmax = Math.max(...g4);
