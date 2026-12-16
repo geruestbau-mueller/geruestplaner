@@ -49,4 +49,4 @@ $('lift').oninput = () => setLift(+$('lift').value);
 let timer = null; $('play').onclick = () => { clearInterval(timer); let v = 0; setLift(0); timer = setInterval(() => { v++; setLift(v); if (v >= lifts.length - 1) clearInterval(timer); }, 700); };
 $('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', spinning); };
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { const v = views[b.dataset.cam]; if (!v) return; tween = { st: performance.now(), dur: 900, p0: cam.position.clone(), t0: ctl.target.clone(), p1: new T.Vector3(...v[0]), t1: new T.Vector3(...v[1]) }; });
-window.__GP_TEST = { setRaw: r => { RAW = r; if (!renderer) init3d(); $('empty').hidden = true; showModel(true); $('bar').hidden = false; } };
+window.__GP_TEST = { cam: (p, t) => { tween = null; cam.position.set(...p); ctl.target.set(...t); }, setRaw: r => { RAW = r; if (!renderer) init3d(); $('empty').hidden = true; showModel(true); $('bar').hidden = false; } };

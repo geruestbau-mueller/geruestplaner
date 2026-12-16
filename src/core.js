@@ -93,7 +93,7 @@ async function fetchRaw(address, log, picked) {
     if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];
@@ -118,7 +118,7 @@ let tween = null, spinning = false;
 const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
 const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
   steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
-  trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+  chim: M(0x8a4b3c), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
 const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.strokeStyle = 'rgba(28,40,32,0.95)'; g.lineWidth = 2;
   for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
   const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: 0.05, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
@@ -128,15 +128,29 @@ function bar(a, b, m, parent, r = 0.028) { const dx = b[0] - a[0], dy = b[1] - a
   o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx / L, dy / L, dz / L)); o.castShadow = true; parent.add(o); }
 const add = (geo, m, x, y, z, parent, cast = true) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
 function disposeTree(o) { if (!o) return; o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); o.parent && o.parent.remove(o); }
-function building(b, F, roofM, wallM, parent) {
+function building(b, F, roofM, wallM, parent, over) {
   const edges = {}; const key = (p, q) => [p, q].map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).sort().join('|');
+  const ext = [];
   const Z0 = F.Z0; const L = p => { const [X, Z] = F.loc(p[0], p[1]); return [X, Z, p[2] - Z0]; };
   const roofs = b.roofs.length ? b.roofs : b.grounds.map(g => g.map(p => [p[0], p[1], p[2] + (b.h || 3)]));
   for (const poly0 of roofs) { const poly = poly0.slice(0, poly0.length - (Math.hypot(poly0[0][0] - poly0[poly0.length - 1][0], poly0[0][1] - poly0[poly0.length - 1][1]) < 0.01 ? 1 : 0)).map(L); if (poly.length < 3) continue;
     let tris; try { tris = T.ShapeUtils.triangulateShape(poly.map(p => new T.Vector2(p[0], p[1])), []); } catch (e) { continue; }
     const pos = []; for (const t of tris) for (const k of t) { const p = poly[k]; pos.push(p[0], p[2], p[1]); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
-    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q]); } }
+    const pl = GP.planeOf(poly.map(p => [p[0], p[1], p[2]])), p2 = poly.map(p => [p[0], p[1]]);
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q, pl, p2]); } }
+  // roof overhang (not in LoD2): extend each outer roof edge outward along its own roof plane
+  if (over) { const pos = [], byV = {};
+    for (const k in edges) { if (edges[k].length > 1) continue; const [p, q, pl, p2] = edges[k][0]; const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 0.3) continue;
+      let n = [dz / L, -dx / L]; const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (GP.inPoly(m[0] + n[0] * 0.1, m[1] + n[1] * 0.1, p2)) n = [-n[0], -n[1]];
+      const g = pl(m[0] + n[0], m[1] + n[1]) - pl(m[0], m[1]); if (Math.abs(g) < 0.05 && Math.abs(q[2] - p[2]) < 0.05) continue; // flat roof: no overhang
+      const d = (Math.abs(q[2] - p[2]) < 0.15 && g < 0) ? over.eave : over.verge;
+      const P = [p[0] + n[0] * d, p[1] + n[1] * d], Q = [q[0] + n[0] * d, q[1] + n[1] * d]; const py = pl(...P), qy = pl(...Q);
+      pos.push(p[0], p[2], p[1], q[0], q[2], q[1], Q[0], qy, Q[1], p[0], p[2], p[1], Q[0], qy, Q[1], P[0], py, P[1]);
+      for (const [v, w] of [[p, P], [q, Q]]) { const kv = v[0].toFixed(1) + ',' + v[1].toFixed(1); (byV[kv] = byV[kv] || []).push([v, w, pl]); } }
+    for (const kv in byV) { const a = byV[kv]; if (a.length !== 2) continue; const v = a[0][0], w1 = a[0][1], w2 = a[1][1]; const c = [w1[0] + w2[0] - v[0], w1[1] + w2[1] - v[1]]; const cy = Math.min(a[0][2](...c), a[1][2](...c));
+      pos.push(v[0], v[2], v[1], w1[0], a[0][2](...w1), w1[1], c[0], cy, c[1], v[0], v[2], v[1], c[0], cy, c[1], w2[0], a[1][2](...w2), w2[1]); }
+    if (pos.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m); } }
   const pos = [], y0 = b.base - Z0 - 2; for (const k in edges) { if (edges[k].length > 1) continue; const [p, q] = edges[k][0];
     pos.push(p[0], y0, p[1], q[0], y0, q[1], q[0], q[2], q[1], p[0], y0, p[1], q[0], q[2], q[1], p[0], p[2], p[1]); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
@@ -151,7 +165,10 @@ function buildScene(raw, model) {
     if (raw.dop) uv.setXY(i, (E - raw.dop.x0) / raw.dop.n, (N - raw.dop.y0) / raw.dop.n); }
   g.computeVertexNormals(); const gm = M(0x8db065); if (raw.dop) { const tx = new T.TextureLoader().load(raw.dop.url); tx.encoding = T.sRGBEncoding; gm.map = tx; gm.color.set(0xffffff); }
   const tm = new T.Mesh(g, gm); tm.receiveShadow = true; root.add(tm);
-  building(raw.target, F, mat.roof, mat.wall, root);
+  building(raw.target, F, mat.roof, mat.wall, root, model.over);
+  for (const d of model.dormers || []) { const w = d.x1 - d.x0, dd = d.z1 - d.z0, hb = d.top - d.base + 0.4;
+    if (d.type === 'Gaube') { add(new T.BoxGeometry(w, hb, dd), mat.wall, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); add(new T.BoxGeometry(w + 0.3, 0.15, dd + 0.3), mat.roof, (d.x0 + d.x1) / 2, d.top + 0.07, (d.z0 + d.z1) / 2, root); }
+    else add(new T.BoxGeometry(Math.min(w, 0.8), hb, Math.min(dd, 0.8)), mat.chim, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); }
   for (const o of raw.others) building(o, F, mat.nbRoof, mat.nb, root);
   for (const [E, N, h] of raw.trees) { const [X, Z] = F.loc(E, N); const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
     add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
@@ -188,7 +205,7 @@ function buildScaffold(model, kind) {
         const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95); for (const h of [0.5, 1.0]) bar([p0[0], y + h, p0[1]], [p1[0], y + h, p1[1]], mat.steel, L, 0.022);
         const [tx, tz] = pAt(am, 0.93); const tb = add(new T.BoxGeometry(f - 0.04, 0.15, 0.03), mat.toe, tx, y + 0.135, tz, L); tb.rotation.y = -ang;
         if (lead) { const l0 = pAt(a0 + 0.55, 0.625), l1 = pAt(a0 + 1.6, 0.625); for (const sg of [-0.18, 0.18]) { const o0 = [l0[0] + e.n[0] * sg, l0[1] + e.n[1] * sg], o1 = [l1[0] + e.n[0] * sg, l1[1] + e.n[1] * sg]; bar([o0[0], y - 1.95, o0[1]], [o1[0], y - 0.02, o1[1]], mat.ladder, L, 0.02); } }
-        for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
+        for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if ((jj < 0 && r.joinStart && r.joinStart.has(y)) || (jj >= n && r.joinEnd && r.joinEnd.has(y))) continue; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
       if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95), pm = pAt(am, 0.96);
         for (const q of [p0, p1]) bar([q[0], top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
         if (r.kindTop[i].flat) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }

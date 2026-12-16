@@ -63,6 +63,7 @@ ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);fon
 const GP = (() => {
   const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
   const f2 = v => v.toFixed(2).replace('.', ',');
+  const OVER = { eave: 0.40, verge: 0.30 };
   const COMPASS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
   function frameFrom(raw) {
@@ -100,6 +101,16 @@ const GP = (() => {
     // tiny edges (< 0.6 m) removed by merging endpoints
     for (let i = 0; i < p.length && p.length > 3; i++) { const b = p[i], c = p[(i + 1) % p.length]; if (Math.hypot(c[0] - b[0], c[1] - b[1]) < 0.6) { p.splice(i, 1); i--; } }
     return p;
+  }
+
+  // ---- fields centred on the ridge for gable walls: centre field straddles the ridge, Passfeld at the outer ends
+  function sideFields(len) { // fill len from the centre field outward; returns {arr, err}
+    let best = null;
+    for (let n = 0; n <= Math.ceil(len / 2.5) + 1; n++) for (const p of [0, 3, 2, 1.5, 1]) {
+      const s = n * 2.5 + p; const d = s - len; if (d > 0.05 || d < -0.4) continue;
+      const sc = Math.abs(d) + (p ? 0.03 : 0); if (!best || sc < best.sc) best = { arr: [...Array(n).fill(2.5), ...(p ? [p] : [])], err: d, sc };
+    }
+    return best;
   }
 
   function planeOf(poly) { // poly [[X,Z,y]] -> y = a X + b Z + d
@@ -172,6 +183,47 @@ const GP = (() => {
     // roofline along an edge (inset 0.15 m)
     const roofLine = (e, s) => { const ss = Math.min(Math.max(s, 0.1), e.L - 0.1); const X = e.a[0] + e.u[0] * ss - e.n[0] * 0.15, Z = e.a[1] + e.u[1] * ss - e.n[1] * 0.15; return roofAt(X, Z); };
     for (const e of edges) { const r = []; for (let k = 0; k <= 8; k++) { const v = roofLine(e, e.L * k / 8); if (v !== null) r.push(v); } e.rmin = r.length ? Math.min(...r) : null; e.rmax = r.length ? Math.max(...r) : null; }
+    // ridge position along a gable edge -> symmetric field layout
+    const gableFields = (e, s0, s1) => {
+      if (e.rmax === null || e.rmax - e.rmin < 0.8) return null;
+      let best = -1e9, sr = [];
+      for (let s = 0.2; s <= e.L - 0.2; s += 0.2) { const v = roofLine(e, s); if (v === null) continue; if (v > best + 0.05) { best = v; sr = [s]; } else if (Math.abs(v - best) <= 0.05) sr.push(s); }
+      if (!sr.length) return null; const sR = (sr[0] + sr[sr.length - 1]) / 2;
+      if (sR - s0 < 2.5 || s1 - sR < 2.5) return null;
+      let pick = null;
+      for (const c of [2.5, 3, 2]) { const L = sideFields(sR - c / 2 - s0), R = sideFields(s1 - sR - c / 2); if (!L || !R) continue;
+        const sc = Math.abs(L.err) + Math.abs(R.err) + (c !== 2.5 ? 0.1 : 0); if (!pick || sc < pick.sc) pick = { sc, fl: [...L.arr.slice().reverse(), c, ...R.arr], st: sR - c / 2 - L.arr.reduce((a, b) => a + b, 0) }; }
+      return pick;
+    };
+    // ---- roof superstructures from the laser surface model (DOM 1 m): dormers, chimneys
+    const dormers = [];
+    if (raw.dom) {
+      const D = raw.dom, cells = [], idx = {};
+      const greenAt = typeof raw.greenAt === 'function' ? raw.greenAt : (raw.green ? (i, j) => raw.green[j * D.w + i] : null);
+      const edgeDist = (X, Z) => Math.min(...edges.map(e => { const t = Math.max(0, Math.min(e.L, (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1])); return Math.hypot(X - (e.a[0] + e.u[0] * t), Z - (e.a[1] + e.u[1] * t)); }));
+      for (let j = 0; j < D.h; j++) for (let i = 0; i < D.w; i++) {
+        const E = D.x0 + (i + 0.5) * D.cell, N = D.y1 - (j + 0.5) * D.cell; const [X, Z] = F.loc(E, N);
+        if (!fpIn(X, Z) || edgeDist(X, Z) < 0.6) continue; const r = roofAt(X, Z); if (r === null) continue;
+        const res = D.f[j * D.w + i] - Z0 - r; if (res < 0.45 || res > 6) continue;
+        if (greenAt) { const g = typeof raw.greenAt === 'function' ? greenAt(E, N) : greenAt(i, j); if (g !== null && g > 0.06) continue; }
+        idx[i + ',' + j] = cells.length; cells.push({ i, j, X, Z, res, r });
+      }
+      const seen = new Set();
+      for (const c of cells) { if (seen.has(c)) continue; const grp = [], st = [c]; seen.add(c);
+        while (st.length) { const a = st.pop(); grp.push(a); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const k = idx[(a.i + di) + ',' + (a.j + dj)]; if (k === undefined) continue; const b = cells[k]; if (!seen.has(b)) { seen.add(b); st.push(b); } } }
+        const xs = grp.map(g => g.X), zs = grp.map(g => g.Z), h = Math.max(...grp.map(g => g.res)), base = Math.min(...grp.map(g => g.r));
+        const top = Math.max(...grp.map(g => g.res + g.r));
+        const mean = grp.reduce((a, g) => a + g.res, 0) / grp.length;
+        const type = grp.length >= 4 && mean >= 0.55 ? 'Gaube' : (grp.length <= 3 && h >= 1.0 ? 'Aufbau' : null); if (!type) continue;
+        const d = { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 0.5, z0: Math.min(...zs) - 0.5, z1: Math.max(...zs) + 0.5, h, base, top, n: grp.length, type };
+        d.flush = edges.filter(e => { const pts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]]; return pts.some(([X, Z]) => { const t = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1]; return t > 0 && t < e.L && Math.abs(o) < 0.9; }); }).map(e => e.i);
+        dormers.push(d); }
+    }
+    // dormer flush with a wall: scaffold there goes up to 1 m below the dormer eave
+    const dormerLimit = (e, a0, a1) => { let lim = -1e9; for (const d of dormers) { if (d.type !== 'Gaube' || !d.flush.includes(e.i)) continue;
+      const ts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]].map(([X, Z]) => (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1]);
+      if (Math.max(...ts) > a0 && Math.min(...ts) < a1) lim = Math.max(lim, d.top - 1.0 - 0.6); } return lim; };
+    let highFirst = 0;
     const main = edges.reduce((a, e) => (e.rmin !== null && e.L > a.L ? e : a), { L: 0 });
     // pitch estimate; flat roof = roof type 1000 or under 5°
     let pitch = 0; for (const r of roofs) { if (r.length < 3) continue; const pl = planeOf(r); const gx = pl(1, 0) - pl(0, 0), gz = pl(0, 1) - pl(0, 0); const ang = Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; if (ang < 75) pitch = Math.max(pitch, ang); }
@@ -200,7 +252,8 @@ const GP = (() => {
     const longest = edges.reduce((a, e) => (e.L > a.L ? e : a), edges[0]);
     for (const e of edges) {
       const s0 = -e.e0, s1 = e.L + e.e1, span = s1 - s0; if (span < 0.9) continue;
-      const fl = fieldsFor(span); const sum = fl.reduce((a, b) => a + b, 0); let st = s0 + (span - sum) / 2;
+      let fl = fieldsFor(span), st; { const sum = fl.reduce((a, b) => a + b, 0); st = s0 + (span - sum) / 2; }
+      const sym = gableFields(e, s0, s1); if (sym) { fl = sym.fl; st = sym.st; }
       const bnd = [st]; for (const f of fl) bnd.push(bnd[bnd.length - 1] + f);
       const G = bnd.map(s => { const pi = pAt(e, s, 0.30), po = pAt(e, s, 0.95); return { gi: ground(...pi), go: ground(...po), pi, po }; });
       const ang = Math.atan2(F.world(e.n[0], e.n[1])[0] - F.world(0, 0)[0], F.world(e.n[0], e.n[1])[1] - F.world(0, 0)[1]); // azimuth from north
@@ -213,7 +266,9 @@ const GP = (() => {
         const rmin = rs.length ? Math.min(...rs) : eaveMain, rmax = rs.length ? Math.max(...rs) : eaveMain, rc = roofLine(e, (a0 + a1) / 2) ?? rmin;
         const gable = rmax - rmin > 0.5 || (e.rmax - e.rmin > 0.8);
         const limit = gable ? Math.max(rc - 0.2, rmin - 0.5) : rmin - 0.5;
-        const ds = GRID.filter(L => L >= gmin + 1.2 && L >= gmax + 0.6 && L <= limit + 0.01);
+        const lim2 = Math.max(limit, dormerLimit(e, a0, a1));
+        const ds = GRID.filter(L => L >= gmax + 0.5 && L <= lim2 + 0.01);
+        if (ds.length && Math.min(...ds) - gmin > 2.6) highFirst++;
         const mid = pAt(e, (a0 + a1) / 2, 0.62), c1 = pAt(e, a0 + 0.1, 0.62), c2 = pAt(e, a1 - 0.1, 0.62);
         const blk = blockedBy(...mid) || blockedBy(...c1) || blockedBy(...c2);
         if (blk && ds.length) collisions++;
@@ -222,6 +277,12 @@ const GP = (() => {
       run.leiter = (e === longest && fl.length >= 3) ? 1 : null;
       runs.push(run);
     }
+    // Umlauf: run ends that continue into a neighbouring run at the same level stay open (no Stirnseitenschutz)
+    const deckAt = (q, X, Z, y) => { const e = q.e, s = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1];
+      if (o < 0.25 || o > 1.0) return false; for (let k = 0; k < q.fields.length; k++) if (s >= q.bnd[k] - 0.05 && s <= q.bnd[k + 1] + 0.05 && q.decks[k].includes(y)) return true; return false; };
+    for (const r of runs) { const n = r.fields.length; r.joinStart = new Set(); r.joinEnd = new Set();
+      for (const [end, s, set] of [[0, r.bnd[0] - 0.2, r.joinStart], [n - 1, r.bnd[n] + 0.2, r.joinEnd]]) {
+        const p = pAt(r.e, s, 0.625); for (const y of r.decks[end]) if (runs.some(q => q !== r && deckAt(q, p[0], p[1], y))) set.add(y); } }
     // frames, spindles, counts
     const stds = [];
     for (const r of runs) {
@@ -244,7 +305,7 @@ const GP = (() => {
       r.fields.forEach((f, i) => {
         const lab = f2(f); r.decks[i].forEach(y => {
           const lead = r.leiter === i; cnt(lead ? `Durchstiegsbelag ${lab} m mit Leiter` : `Belag ${lab} m`); cnt(`Geländerholm ${lab} m`, 2); cnt(`Bordbrett ${lab} m`);
-          for (const jj of [i - 1, i + 1]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) cnt('Stirnseitenschutz (Holm 0,65 m)', 2); }
+          for (const jj of [i - 1, i + 1]) { const nb = r.decks[jj]; if ((jj < 0 && r.joinStart.has(y)) || (jj >= r.fields.length && r.joinEnd.has(y))) continue; if (!nb || !nb.includes(y)) cnt('Stirnseitenschutz (Holm 0,65 m)', 2); }
         });
         if (kind === 'dach' && r.decks[i].length) {
           const top = Math.max(...r.decks[i]); const k = r.kindTop[i];
@@ -267,13 +328,16 @@ const GP = (() => {
     if (kind === 'dach' && flat) flags.push(['Flachdach', 'Flachdach: umlaufend Seitenschutz bis 1,00 m über die Dachkante, keine Schutzwand. Ist eine Attika von mindestens 1,00 m vorhanden, kann er entfallen: vor Ort prüfen.']);
     if (kind === 'dach' && !flat) {
       flags.push(['Dachfanggerüst', pitch > 20 ? `Dachneigung rund ${Math.round(pitch)}°, also über 20°: Schutzwand an der Traufe ist Pflicht. Oberste Lage 1,00 m unter der Traufe.` : `Dachneigung rund ${Math.round(pitch)}°: unter 20° genügt Seitenschutz, die Schutzwand ist hier trotzdem eingezeichnet.`]);
-      flags.push(['Abstand Schutzwand zur Traufkante', 'Der Dachüberstand steht nicht in den Daten. Abstand vor Ort messen und bei Bedarf außen Konsolen setzen.']);
     }
-    flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen, Terrassen und Gauben stehen nicht im Gebäudemodell. Sie kommen aus Fotos oder dem Ortstermin.']);
+    if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
+      flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
+    if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,60 m über dem tiefsten Geländepunkt, weil das Gelände im Feld stark fällt. Dort zusätzliche Zwischenlage prüfen.`]);
+    if (kind === 'dach' && !flat) flags.push(['Dachüberstand angenommen', `Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ${f2(OVER.eave)} m an der Traufe und ${f2(OVER.verge)} m am Ortgang. Damit bleiben von der Traufkante bis zur Schutzwand rund ${f2(0.95 - OVER.eave)} m. Überstand vor Ort messen; ist der Abstand zu klein, außen Konsolen setzen.`]);
+    flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, flat, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, flat, dormers, over: OVER, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
-  return { layout, outline, sampler, frameFrom, inPoly, f2 };
+  return { layout, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();
 
 
@@ -375,7 +439,7 @@ async function fetchRaw(address, log, picked) {
     if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];
@@ -400,7 +464,7 @@ let tween = null, spinning = false;
 const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
 const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
   steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
-  trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+  chim: M(0x8a4b3c), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
 const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.strokeStyle = 'rgba(28,40,32,0.95)'; g.lineWidth = 2;
   for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
   const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: 0.05, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
@@ -410,15 +474,29 @@ function bar(a, b, m, parent, r = 0.028) { const dx = b[0] - a[0], dy = b[1] - a
   o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx / L, dy / L, dz / L)); o.castShadow = true; parent.add(o); }
 const add = (geo, m, x, y, z, parent, cast = true) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
 function disposeTree(o) { if (!o) return; o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); o.parent && o.parent.remove(o); }
-function building(b, F, roofM, wallM, parent) {
+function building(b, F, roofM, wallM, parent, over) {
   const edges = {}; const key = (p, q) => [p, q].map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).sort().join('|');
+  const ext = [];
   const Z0 = F.Z0; const L = p => { const [X, Z] = F.loc(p[0], p[1]); return [X, Z, p[2] - Z0]; };
   const roofs = b.roofs.length ? b.roofs : b.grounds.map(g => g.map(p => [p[0], p[1], p[2] + (b.h || 3)]));
   for (const poly0 of roofs) { const poly = poly0.slice(0, poly0.length - (Math.hypot(poly0[0][0] - poly0[poly0.length - 1][0], poly0[0][1] - poly0[poly0.length - 1][1]) < 0.01 ? 1 : 0)).map(L); if (poly.length < 3) continue;
     let tris; try { tris = T.ShapeUtils.triangulateShape(poly.map(p => new T.Vector2(p[0], p[1])), []); } catch (e) { continue; }
     const pos = []; for (const t of tris) for (const k of t) { const p = poly[k]; pos.push(p[0], p[2], p[1]); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
-    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q]); } }
+    const pl = GP.planeOf(poly.map(p => [p[0], p[1], p[2]])), p2 = poly.map(p => [p[0], p[1]]);
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q, pl, p2]); } }
+  // roof overhang (not in LoD2): extend each outer roof edge outward along its own roof plane
+  if (over) { const pos = [], byV = {};
+    for (const k in edges) { if (edges[k].length > 1) continue; const [p, q, pl, p2] = edges[k][0]; const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 0.3) continue;
+      let n = [dz / L, -dx / L]; const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (GP.inPoly(m[0] + n[0] * 0.1, m[1] + n[1] * 0.1, p2)) n = [-n[0], -n[1]];
+      const g = pl(m[0] + n[0], m[1] + n[1]) - pl(m[0], m[1]); if (Math.abs(g) < 0.05 && Math.abs(q[2] - p[2]) < 0.05) continue; // flat roof: no overhang
+      const d = (Math.abs(q[2] - p[2]) < 0.15 && g < 0) ? over.eave : over.verge;
+      const P = [p[0] + n[0] * d, p[1] + n[1] * d], Q = [q[0] + n[0] * d, q[1] + n[1] * d]; const py = pl(...P), qy = pl(...Q);
+      pos.push(p[0], p[2], p[1], q[0], q[2], q[1], Q[0], qy, Q[1], p[0], p[2], p[1], Q[0], qy, Q[1], P[0], py, P[1]);
+      for (const [v, w] of [[p, P], [q, Q]]) { const kv = v[0].toFixed(1) + ',' + v[1].toFixed(1); (byV[kv] = byV[kv] || []).push([v, w, pl]); } }
+    for (const kv in byV) { const a = byV[kv]; if (a.length !== 2) continue; const v = a[0][0], w1 = a[0][1], w2 = a[1][1]; const c = [w1[0] + w2[0] - v[0], w1[1] + w2[1] - v[1]]; const cy = Math.min(a[0][2](...c), a[1][2](...c));
+      pos.push(v[0], v[2], v[1], w1[0], a[0][2](...w1), w1[1], c[0], cy, c[1], v[0], v[2], v[1], c[0], cy, c[1], w2[0], a[1][2](...w2), w2[1]); }
+    if (pos.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m); } }
   const pos = [], y0 = b.base - Z0 - 2; for (const k in edges) { if (edges[k].length > 1) continue; const [p, q] = edges[k][0];
     pos.push(p[0], y0, p[1], q[0], y0, q[1], q[0], q[2], q[1], p[0], y0, p[1], q[0], q[2], q[1], p[0], p[2], p[1]); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
@@ -433,7 +511,10 @@ function buildScene(raw, model) {
     if (raw.dop) uv.setXY(i, (E - raw.dop.x0) / raw.dop.n, (N - raw.dop.y0) / raw.dop.n); }
   g.computeVertexNormals(); const gm = M(0x8db065); if (raw.dop) { const tx = new T.TextureLoader().load(raw.dop.url); tx.encoding = T.sRGBEncoding; gm.map = tx; gm.color.set(0xffffff); }
   const tm = new T.Mesh(g, gm); tm.receiveShadow = true; root.add(tm);
-  building(raw.target, F, mat.roof, mat.wall, root);
+  building(raw.target, F, mat.roof, mat.wall, root, model.over);
+  for (const d of model.dormers || []) { const w = d.x1 - d.x0, dd = d.z1 - d.z0, hb = d.top - d.base + 0.4;
+    if (d.type === 'Gaube') { add(new T.BoxGeometry(w, hb, dd), mat.wall, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); add(new T.BoxGeometry(w + 0.3, 0.15, dd + 0.3), mat.roof, (d.x0 + d.x1) / 2, d.top + 0.07, (d.z0 + d.z1) / 2, root); }
+    else add(new T.BoxGeometry(Math.min(w, 0.8), hb, Math.min(dd, 0.8)), mat.chim, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); }
   for (const o of raw.others) building(o, F, mat.nbRoof, mat.nb, root);
   for (const [E, N, h] of raw.trees) { const [X, Z] = F.loc(E, N); const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
     add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
@@ -470,7 +551,7 @@ function buildScaffold(model, kind) {
         const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95); for (const h of [0.5, 1.0]) bar([p0[0], y + h, p0[1]], [p1[0], y + h, p1[1]], mat.steel, L, 0.022);
         const [tx, tz] = pAt(am, 0.93); const tb = add(new T.BoxGeometry(f - 0.04, 0.15, 0.03), mat.toe, tx, y + 0.135, tz, L); tb.rotation.y = -ang;
         if (lead) { const l0 = pAt(a0 + 0.55, 0.625), l1 = pAt(a0 + 1.6, 0.625); for (const sg of [-0.18, 0.18]) { const o0 = [l0[0] + e.n[0] * sg, l0[1] + e.n[1] * sg], o1 = [l1[0] + e.n[0] * sg, l1[1] + e.n[1] * sg]; bar([o0[0], y - 1.95, o0[1]], [o1[0], y - 0.02, o1[1]], mat.ladder, L, 0.02); } }
-        for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
+        for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if ((jj < 0 && r.joinStart && r.joinStart.has(y)) || (jj >= n && r.joinEnd && r.joinEnd.has(y))) continue; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
       if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95), pm = pAt(am, 0.96);
         for (const q of [p0, p1]) bar([q[0], top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
         if (r.kindTop[i].flat) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }
@@ -533,7 +614,7 @@ $('lift').oninput = () => setLift(+$('lift').value);
 let timer = null; $('play').onclick = () => { clearInterval(timer); let v = 0; setLift(0); timer = setInterval(() => { v++; setLift(v); if (v >= lifts.length - 1) clearInterval(timer); }, 700); };
 $('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', spinning); };
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { const v = views[b.dataset.cam]; if (!v) return; tween = { st: performance.now(), dur: 900, p0: cam.position.clone(), t0: ctl.target.clone(), p1: new T.Vector3(...v[0]), t1: new T.Vector3(...v[1]) }; });
-window.__GP_TEST = { setRaw: r => { RAW = r; if (!renderer) init3d(); $('empty').hidden = true; showModel(true); $('bar').hidden = false; } };
+window.__GP_TEST = { cam: (p, t) => { tween = null; cam.position.set(...p); ctl.target.set(...t); }, setRaw: r => { RAW = r; if (!renderer) init3d(); $('empty').hidden = true; showModel(true); $('bar').hidden = false; } };
 }
 </script>
 </body></html>

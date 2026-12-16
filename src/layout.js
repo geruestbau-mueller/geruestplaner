@@ -2,6 +2,7 @@
 const GP = (() => {
   const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
   const f2 = v => v.toFixed(2).replace('.', ',');
+  const OVER = { eave: 0.40, verge: 0.30 };
   const COMPASS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
   function frameFrom(raw) {
@@ -39,6 +40,16 @@ const GP = (() => {
     // tiny edges (< 0.6 m) removed by merging endpoints
     for (let i = 0; i < p.length && p.length > 3; i++) { const b = p[i], c = p[(i + 1) % p.length]; if (Math.hypot(c[0] - b[0], c[1] - b[1]) < 0.6) { p.splice(i, 1); i--; } }
     return p;
+  }
+
+  // ---- fields centred on the ridge for gable walls: centre field straddles the ridge, Passfeld at the outer ends
+  function sideFields(len) { // fill len from the centre field outward; returns {arr, err}
+    let best = null;
+    for (let n = 0; n <= Math.ceil(len / 2.5) + 1; n++) for (const p of [0, 3, 2, 1.5, 1]) {
+      const s = n * 2.5 + p; const d = s - len; if (d > 0.05 || d < -0.4) continue;
+      const sc = Math.abs(d) + (p ? 0.03 : 0); if (!best || sc < best.sc) best = { arr: [...Array(n).fill(2.5), ...(p ? [p] : [])], err: d, sc };
+    }
+    return best;
   }
 
   function planeOf(poly) { // poly [[X,Z,y]] -> y = a X + b Z + d
@@ -111,6 +122,47 @@ const GP = (() => {
     // roofline along an edge (inset 0.15 m)
     const roofLine = (e, s) => { const ss = Math.min(Math.max(s, 0.1), e.L - 0.1); const X = e.a[0] + e.u[0] * ss - e.n[0] * 0.15, Z = e.a[1] + e.u[1] * ss - e.n[1] * 0.15; return roofAt(X, Z); };
     for (const e of edges) { const r = []; for (let k = 0; k <= 8; k++) { const v = roofLine(e, e.L * k / 8); if (v !== null) r.push(v); } e.rmin = r.length ? Math.min(...r) : null; e.rmax = r.length ? Math.max(...r) : null; }
+    // ridge position along a gable edge -> symmetric field layout
+    const gableFields = (e, s0, s1) => {
+      if (e.rmax === null || e.rmax - e.rmin < 0.8) return null;
+      let best = -1e9, sr = [];
+      for (let s = 0.2; s <= e.L - 0.2; s += 0.2) { const v = roofLine(e, s); if (v === null) continue; if (v > best + 0.05) { best = v; sr = [s]; } else if (Math.abs(v - best) <= 0.05) sr.push(s); }
+      if (!sr.length) return null; const sR = (sr[0] + sr[sr.length - 1]) / 2;
+      if (sR - s0 < 2.5 || s1 - sR < 2.5) return null;
+      let pick = null;
+      for (const c of [2.5, 3, 2]) { const L = sideFields(sR - c / 2 - s0), R = sideFields(s1 - sR - c / 2); if (!L || !R) continue;
+        const sc = Math.abs(L.err) + Math.abs(R.err) + (c !== 2.5 ? 0.1 : 0); if (!pick || sc < pick.sc) pick = { sc, fl: [...L.arr.slice().reverse(), c, ...R.arr], st: sR - c / 2 - L.arr.reduce((a, b) => a + b, 0) }; }
+      return pick;
+    };
+    // ---- roof superstructures from the laser surface model (DOM 1 m): dormers, chimneys
+    const dormers = [];
+    if (raw.dom) {
+      const D = raw.dom, cells = [], idx = {};
+      const greenAt = typeof raw.greenAt === 'function' ? raw.greenAt : (raw.green ? (i, j) => raw.green[j * D.w + i] : null);
+      const edgeDist = (X, Z) => Math.min(...edges.map(e => { const t = Math.max(0, Math.min(e.L, (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1])); return Math.hypot(X - (e.a[0] + e.u[0] * t), Z - (e.a[1] + e.u[1] * t)); }));
+      for (let j = 0; j < D.h; j++) for (let i = 0; i < D.w; i++) {
+        const E = D.x0 + (i + 0.5) * D.cell, N = D.y1 - (j + 0.5) * D.cell; const [X, Z] = F.loc(E, N);
+        if (!fpIn(X, Z) || edgeDist(X, Z) < 0.6) continue; const r = roofAt(X, Z); if (r === null) continue;
+        const res = D.f[j * D.w + i] - Z0 - r; if (res < 0.45 || res > 6) continue;
+        if (greenAt) { const g = typeof raw.greenAt === 'function' ? greenAt(E, N) : greenAt(i, j); if (g !== null && g > 0.06) continue; }
+        idx[i + ',' + j] = cells.length; cells.push({ i, j, X, Z, res, r });
+      }
+      const seen = new Set();
+      for (const c of cells) { if (seen.has(c)) continue; const grp = [], st = [c]; seen.add(c);
+        while (st.length) { const a = st.pop(); grp.push(a); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const k = idx[(a.i + di) + ',' + (a.j + dj)]; if (k === undefined) continue; const b = cells[k]; if (!seen.has(b)) { seen.add(b); st.push(b); } } }
+        const xs = grp.map(g => g.X), zs = grp.map(g => g.Z), h = Math.max(...grp.map(g => g.res)), base = Math.min(...grp.map(g => g.r));
+        const top = Math.max(...grp.map(g => g.res + g.r));
+        const mean = grp.reduce((a, g) => a + g.res, 0) / grp.length;
+        const type = grp.length >= 4 && mean >= 0.55 ? 'Gaube' : (grp.length <= 3 && h >= 1.0 ? 'Aufbau' : null); if (!type) continue;
+        const d = { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 0.5, z0: Math.min(...zs) - 0.5, z1: Math.max(...zs) + 0.5, h, base, top, n: grp.length, type };
+        d.flush = edges.filter(e => { const pts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]]; return pts.some(([X, Z]) => { const t = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1]; return t > 0 && t < e.L && Math.abs(o) < 0.9; }); }).map(e => e.i);
+        dormers.push(d); }
+    }
+    // dormer flush with a wall: scaffold there goes up to 1 m below the dormer eave
+    const dormerLimit = (e, a0, a1) => { let lim = -1e9; for (const d of dormers) { if (d.type !== 'Gaube' || !d.flush.includes(e.i)) continue;
+      const ts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]].map(([X, Z]) => (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1]);
+      if (Math.max(...ts) > a0 && Math.min(...ts) < a1) lim = Math.max(lim, d.top - 1.0 - 0.6); } return lim; };
+    let highFirst = 0;
     const main = edges.reduce((a, e) => (e.rmin !== null && e.L > a.L ? e : a), { L: 0 });
     // pitch estimate; flat roof = roof type 1000 or under 5°
     let pitch = 0; for (const r of roofs) { if (r.length < 3) continue; const pl = planeOf(r); const gx = pl(1, 0) - pl(0, 0), gz = pl(0, 1) - pl(0, 0); const ang = Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; if (ang < 75) pitch = Math.max(pitch, ang); }
@@ -139,7 +191,8 @@ const GP = (() => {
     const longest = edges.reduce((a, e) => (e.L > a.L ? e : a), edges[0]);
     for (const e of edges) {
       const s0 = -e.e0, s1 = e.L + e.e1, span = s1 - s0; if (span < 0.9) continue;
-      const fl = fieldsFor(span); const sum = fl.reduce((a, b) => a + b, 0); let st = s0 + (span - sum) / 2;
+      let fl = fieldsFor(span), st; { const sum = fl.reduce((a, b) => a + b, 0); st = s0 + (span - sum) / 2; }
+      const sym = gableFields(e, s0, s1); if (sym) { fl = sym.fl; st = sym.st; }
       const bnd = [st]; for (const f of fl) bnd.push(bnd[bnd.length - 1] + f);
       const G = bnd.map(s => { const pi = pAt(e, s, 0.30), po = pAt(e, s, 0.95); return { gi: ground(...pi), go: ground(...po), pi, po }; });
       const ang = Math.atan2(F.world(e.n[0], e.n[1])[0] - F.world(0, 0)[0], F.world(e.n[0], e.n[1])[1] - F.world(0, 0)[1]); // azimuth from north
@@ -152,7 +205,9 @@ const GP = (() => {
         const rmin = rs.length ? Math.min(...rs) : eaveMain, rmax = rs.length ? Math.max(...rs) : eaveMain, rc = roofLine(e, (a0 + a1) / 2) ?? rmin;
         const gable = rmax - rmin > 0.5 || (e.rmax - e.rmin > 0.8);
         const limit = gable ? Math.max(rc - 0.2, rmin - 0.5) : rmin - 0.5;
-        const ds = GRID.filter(L => L >= gmin + 1.2 && L >= gmax + 0.6 && L <= limit + 0.01);
+        const lim2 = Math.max(limit, dormerLimit(e, a0, a1));
+        const ds = GRID.filter(L => L >= gmax + 0.5 && L <= lim2 + 0.01);
+        if (ds.length && Math.min(...ds) - gmin > 2.6) highFirst++;
         const mid = pAt(e, (a0 + a1) / 2, 0.62), c1 = pAt(e, a0 + 0.1, 0.62), c2 = pAt(e, a1 - 0.1, 0.62);
         const blk = blockedBy(...mid) || blockedBy(...c1) || blockedBy(...c2);
         if (blk && ds.length) collisions++;
@@ -161,6 +216,12 @@ const GP = (() => {
       run.leiter = (e === longest && fl.length >= 3) ? 1 : null;
       runs.push(run);
     }
+    // Umlauf: run ends that continue into a neighbouring run at the same level stay open (no Stirnseitenschutz)
+    const deckAt = (q, X, Z, y) => { const e = q.e, s = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1];
+      if (o < 0.25 || o > 1.0) return false; for (let k = 0; k < q.fields.length; k++) if (s >= q.bnd[k] - 0.05 && s <= q.bnd[k + 1] + 0.05 && q.decks[k].includes(y)) return true; return false; };
+    for (const r of runs) { const n = r.fields.length; r.joinStart = new Set(); r.joinEnd = new Set();
+      for (const [end, s, set] of [[0, r.bnd[0] - 0.2, r.joinStart], [n - 1, r.bnd[n] + 0.2, r.joinEnd]]) {
+        const p = pAt(r.e, s, 0.625); for (const y of r.decks[end]) if (runs.some(q => q !== r && deckAt(q, p[0], p[1], y))) set.add(y); } }
     // frames, spindles, counts
     const stds = [];
     for (const r of runs) {
@@ -183,7 +244,7 @@ const GP = (() => {
       r.fields.forEach((f, i) => {
         const lab = f2(f); r.decks[i].forEach(y => {
           const lead = r.leiter === i; cnt(lead ? `Durchstiegsbelag ${lab} m mit Leiter` : `Belag ${lab} m`); cnt(`Geländerholm ${lab} m`, 2); cnt(`Bordbrett ${lab} m`);
-          for (const jj of [i - 1, i + 1]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) cnt('Stirnseitenschutz (Holm 0,65 m)', 2); }
+          for (const jj of [i - 1, i + 1]) { const nb = r.decks[jj]; if ((jj < 0 && r.joinStart.has(y)) || (jj >= r.fields.length && r.joinEnd.has(y))) continue; if (!nb || !nb.includes(y)) cnt('Stirnseitenschutz (Holm 0,65 m)', 2); }
         });
         if (kind === 'dach' && r.decks[i].length) {
           const top = Math.max(...r.decks[i]); const k = r.kindTop[i];
@@ -206,12 +267,15 @@ const GP = (() => {
     if (kind === 'dach' && flat) flags.push(['Flachdach', 'Flachdach: umlaufend Seitenschutz bis 1,00 m über die Dachkante, keine Schutzwand. Ist eine Attika von mindestens 1,00 m vorhanden, kann er entfallen: vor Ort prüfen.']);
     if (kind === 'dach' && !flat) {
       flags.push(['Dachfanggerüst', pitch > 20 ? `Dachneigung rund ${Math.round(pitch)}°, also über 20°: Schutzwand an der Traufe ist Pflicht. Oberste Lage 1,00 m unter der Traufe.` : `Dachneigung rund ${Math.round(pitch)}°: unter 20° genügt Seitenschutz, die Schutzwand ist hier trotzdem eingezeichnet.`]);
-      flags.push(['Abstand Schutzwand zur Traufkante', 'Der Dachüberstand steht nicht in den Daten. Abstand vor Ort messen und bei Bedarf außen Konsolen setzen.']);
     }
-    flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen, Terrassen und Gauben stehen nicht im Gebäudemodell. Sie kommen aus Fotos oder dem Ortstermin.']);
+    if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
+      flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
+    if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,60 m über dem tiefsten Geländepunkt, weil das Gelände im Feld stark fällt. Dort zusätzliche Zwischenlage prüfen.`]);
+    if (kind === 'dach' && !flat) flags.push(['Dachüberstand angenommen', `Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ${f2(OVER.eave)} m an der Traufe und ${f2(OVER.verge)} m am Ortgang. Damit bleiben von der Traufkante bis zur Schutzwand rund ${f2(0.95 - OVER.eave)} m. Überstand vor Ort messen; ist der Abstand zu klein, außen Konsolen setzen.`]);
+    flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, flat, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, flat, dormers, over: OVER, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
-  return { layout, outline, sampler, frameFrom, inPoly, f2 };
+  return { layout, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();
 if (typeof module !== 'undefined') module.exports = GP;
