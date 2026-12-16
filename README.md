@@ -65,3 +65,9 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 - Fahrzeit: Test über den öffentlichen OSRM-Server (nur für den Prototyp, Nutzungsbedingungen beachten), sonst Schätzung aus Luftlinie. Für den Betrieb einen eigenen Routing-Dienst oder einen bezahlten Dienst nehmen.
 - Alle Werte stehen in `PREIS_CFG` und gehören später in die Einstellungsmaske im Dashboard. In `intern.html` lassen sie sich zum Testen ändern.
 - Kunde: Datei-Upload (Fotos, Pläne als Bild oder PDF) ist im Prototyp nur Oberfläche, es wird nichts übertragen.
+
+## Aufgabe für Mike: Laserscan-Punktwolke serverseitig (vereinbart 16.12.2026)
+
+- Quelle: Geobasis NRW, 3D-Messdaten Laserscanning, LAZ je km², z. B. `https://www.opengeodata.nrw.de/produkte/geobasis/hm/3dm_l_las/3dm_l_las/3dm_32_370_5646_1_nw.laz` (rund 125 MB, 4–10 Punkte/m², Stand je nach Gebiet, hier 2021).
+- Ziel: Schornsteine, Gauben, Dachüberstände und Vordächer genauer erkennen, als es das nDOM 0,5 m im Browser kann. Dachfenster bleiben nur im Luftbild sichtbar.
+- Vorschlag: Kachel auf dem Server holen und zwischenspeichern, Punkte im Gebäudeumriss + 2 m ausschneiden (PDAL), je Haus eine kleine Datei (Punkte oder 0,25-m-Raster) an den Planer liefern. Der Planer nutzt heute schon `raw.ndom` (0,5 m) — ein feineres Raster kann an derselben Stelle eingesetzt werden.
