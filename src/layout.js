@@ -108,6 +108,7 @@ const GP = (() => {
   }
 
   function layoutAt(raw, kind, shift) {
+    const OV = Object.assign({}, OVER, raw.over || {});
     const F = frameFrom(raw), Z0 = F.Z0;
     const gS = sampler(raw.dgm);
     const ground = (X, Z) => { const [E, N] = F.world(X, Z); return gS(E, N) - Z0; };
@@ -257,13 +258,14 @@ const GP = (() => {
         });
         if (kind === 'dach' && r.decks[i].length) {
           const top = Math.max(...r.decks[i]); const k = r.kindTop[i];
-          const h = (k.gable || flat) ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat;
+          const h = (k.gable || flat) ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat; r.kindTop[i].kons = !k.gable && !flat && 0.95 - OV.eave < MIN_GAP;
           if (h > 1.01) {
             if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
-            else { if (!k.gable && 0.95 - OVER.eave < MIN_GAP) cnt('Konsole 0,36 m (außen, Schutzwand)', 2); cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
+            else { if (!k.gable && 0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
           }
         }
       });
+      if (r.hasKons) cnt('Konsole 0,36 m (außen, Schutzwand)', 1);
       for (let i = 0; i < n; i += 5) if (r.decks[i].length) cnt('Vertikaldiagonale', r.decks[i].length);
       for (let j = 0; j <= n; j += 2) if (r.std[j]) cnt('Gerüsthalter + Ringschraube', Math.max(1, Math.ceil((r.std[j].top - r.std[j].lo) / 4) + 0));
     }
@@ -281,11 +283,11 @@ const GP = (() => {
     if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
       flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
     if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem Gelände, weil das Gelände dort tiefer liegt als am Rest des Hauses. Dort eine Zwischenlage auf Ausgleichsrahmen prüfen.`]);
-    if (kind === 'dach' && !flat) { const gap = 0.95 - OVER.eave;
-      flags.push(['Dachüberstand angenommen', `Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ${f2(OVER.eave)} m. Von der Traufkante bis zur Schutzwand bleiben ${f2(gap)} m, ${gap >= MIN_GAP ? 'Mindestabstand ' + f2(MIN_GAP) + ' m eingehalten' : 'weniger als die geforderten ' + f2(MIN_GAP) + ' m: außen Konsolen 0,36 m an der obersten Lage (in der Materialliste)'}. Überstand vor Ort messen.`]); }
+    if (kind === 'dach' && !flat) { const gap = 0.95 - OV.eave;
+      flags.push([raw.over ? 'Dachüberstand' : 'Dachüberstand angenommen', `${raw.over ? 'Dachüberstand vom Bauleiter eingegeben: ' + f2(OV.eave) + ' m.' : 'Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ' + f2(OV.eave) + ' m.'} Von der Traufkante bis zur Schutzwand bleiben ${f2(gap)} m, ${gap >= MIN_GAP ? 'Mindestabstand ' + f2(MIN_GAP) + ' m eingehalten' : 'weniger als die geforderten ' + f2(MIN_GAP) + ' m: außen Konsolen 0,36 m an der obersten Lage (in der Materialliste)'}. Überstand vor Ort messen.`]); }
     flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, shift, firsts, eaveMain, ridge, pitch, flat, dormers, over: OVER, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, TOP, shift, firsts, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
   return { layout, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();

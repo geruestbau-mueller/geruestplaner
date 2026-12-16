@@ -36,7 +36,7 @@ function log(k, ms, extra) { st.insertAdjacentHTML('beforeend', `<div><span clas
 $('f').onsubmit = async ev => { ev.preventDefault(); const a = $('addr').value.trim(); if (!a) return; closeSug();
   $('go').disabled = true; st.hidden = false; st.innerHTML = '<div><b>Plane …</b><span></span></div>';
   try { if (!renderer) init3d(); $('empty').hidden = true;
-    RAW = await fetchRaw(a, log, PICK && PICK.text === a ? PICK : null); const t1 = performance.now(); showModel(true); log('Gerüst eingeteilt und gezeichnet', performance.now() - t1);
+    RAW = await fetchRaw(a, log, PICK && PICK.text === a ? PICK : null); $('ueber').value = '0.50'; const t1 = performance.now(); showModel(true); log('Gerüst eingeteilt und gezeichnet', performance.now() - t1);
     st.insertAdjacentHTML('beforeend', `<div style="border-top:1px solid #3a3f45;margin-top:6px;padding-top:6px"><b>Gesamt</b><b>${(RAW.total + (performance.now() - t1) / 1000).toFixed(1)} s</b></div>`);
     if (RAW.nearEdge) st.insertAdjacentHTML('beforeend', '<div class="note" style="color:#c9ccd0">Gebäude am Kachelrand: Nachbarhäuser jenseits der Kachel fehlen.</div>');
     $('bar').hidden = false; setTimeout(() => { st.hidden = true; }, 9000);
@@ -46,6 +46,7 @@ $('kMaler').onclick = () => { kind = 'maler'; RAW && showModel(false); };
 $('kDach').onclick = () => { kind = 'dach'; RAW && showModel(false); };
 $('mKunde').onclick = () => { mode = 'kunde'; applyMode(); }; $('mKol').onclick = () => { mode = 'kol'; applyMode(); };
 $('lift').oninput = () => setLift(+$('lift').value);
+$('ueber').onchange = () => { const v = Math.max(0, Math.min(1.5, +String($('ueber').value).replace(',', '.') || 0)); if (RAW) { RAW.over = { eave: v, verge: v }; showModel(true); } };
 let timer = null; $('play').onclick = () => { clearInterval(timer); let v = 0; setLift(0); timer = setInterval(() => { v++; setLift(v); if (v >= lifts.length - 1) clearInterval(timer); }, 700); };
 $('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', spinning); };
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { const v = views[b.dataset.cam]; if (!v) return; tween = { st: performance.now(), dur: 900, p0: cam.position.clone(), t0: ctl.target.clone(), p1: new T.Vector3(...v[0]), t1: new T.Vector3(...v[1]) }; });
