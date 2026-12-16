@@ -111,7 +111,7 @@ function init3d() {
     if (tween) { const k = Math.min(1, (now - tween.st) / tween.dur), e = k < .5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2; cam.position.lerpVectors(tween.p0, tween.p1, e); ctl.target.lerpVectors(tween.t0, tween.t1, e); if (k >= 1) tween = null; }
     ctl.autoRotate = spinning; ctl.autoRotateSpeed = 1.6; ctl.update(); renderer.render(scene, cam);
     const w = stage.clientWidth, h = stage.clientHeight;
-    for (const t of tags) { if (t.el.hidden) continue; v.set(...t.p).project(cam); const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; t.el.style.display = vis ? '' : 'none'; if (vis) { t.el.style.left = ((v.x + 1) / 2 * w) + 'px'; t.el.style.top = ((1 - v.y) / 2 * h) + 'px'; } } };
+    for (const t of tags) { if (t.el.hidden) continue; const back = t.n && ((cam.position.x - t.p[0]) * t.n[0] + (cam.position.z - t.p[2]) * t.n[1]) < 0 && cam.position.y - t.p[1] < 25; v.set(...t.p).project(cam); const vis = !back && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; t.el.style.display = vis ? '' : 'none'; if (vis) { t.el.style.left = ((v.x + 1) / 2 * w) + 'px'; t.el.style.top = ((1 - v.y) / 2 * h) + 'px'; } } };
   requestAnimationFrame(loop);
 }
 let tween = null, spinning = false;
@@ -198,6 +198,7 @@ function buildScaffold(model, kind) {
       if (j % 2 === 0) { const y = st.top, w = pAt(r.bnd[j], 0.0); bar([pi[0], y + 0.3, pi[1]], [w[0], y + 0.3, w[1]], mat.anchor, kol, 0.035); } });
     const ang = Math.atan2(e.u[1], e.u[0]);
     r.fields.forEach((f, i) => { const a0 = r.bnd[i], a1 = r.bnd[i + 1], am = (a0 + a1) / 2; const ds = r.decks[i]; if (!ds.length) return;
+      { const q = pAt(am, 1.4); tags.push({ p: [q[0], Math.min(...ds) - 0.9, q[1]], t: f2(f), c: 'fl', kol: true, n: e.n }); }
       const [cx, cz] = pAt(am, 0.625);
       ds.forEach(y => { const L = lifts[li(y)]; const lead = r.leiter === i;
         const d = add(new T.BoxGeometry(f - 0.04, 0.06, 0.62), lead ? mat.hatch : mat.deck, cx, y + 0.03, cz, L); d.rotation.y = -ang;

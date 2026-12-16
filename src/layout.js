@@ -2,6 +2,7 @@
 const GP = (() => {
   const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
   const f2 = v => v.toFixed(2).replace('.', ',');
+  let RULE = 'min'; const setRule = r => { RULE = r; };
   const OVER = { eave: 0.50, verge: 0.50 }, MIN_GAP = 0.30, FIRST_MIN = 1.5, FIRST_TARGET = 2.4;
   const COMPASS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
@@ -171,7 +172,7 @@ const GP = (() => {
     const dormerLimit = (e, a0, a1) => { let lim = -1e9; for (const d of dormers) { if (d.type !== 'Gaube' || !d.flush.includes(e.i)) continue;
       const ts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]].map(([X, Z]) => (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1]);
       if (Math.max(...ts) > a0 && Math.min(...ts) < a1) lim = Math.max(lim, d.top - 1.0 - 0.6); } return lim; };
-    let highFirst = 0; const firsts = [];
+    let highFirst = 0, zwischen = 0; const firsts = [], stats = [];
     const main = edges.reduce((a, e) => (e.rmin !== null && e.L > a.L ? e : a), { L: 0 });
     // pitch estimate; flat roof = roof type 1000 or under 5°
     let pitch = 0; for (const r of roofs) { if (r.length < 3) continue; const pl = planeOf(r); const gx = pl(1, 0) - pl(0, 0), gz = pl(0, 1) - pl(0, 0); const ang = Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; if (ang < 75) pitch = Math.max(pitch, ang); }
@@ -215,9 +216,11 @@ const GP = (() => {
         const gable = rmax - rmin > 0.5 || (e.rmax - e.rmin > 0.8);
         const limit = gable ? Math.max(rc - 0.2, rmin - 0.5) : rmin - 0.5;
         const lim2 = Math.max(limit, dormerLimit(e, a0, a1));
-        const ds = GRID.filter(L => L >= gmax + FIRST_MIN && L <= lim2 + 0.01);
-        if (ds.length && Math.min(...ds) - gmax > 2.8) highFirst++;
-        firsts.push(ds.length ? Math.min(...ds) - gmax : null);
+        const gref = RULE === 'avg' ? (gmin + gmax) / 2 : RULE === 'min' ? gmin : gmax;
+        const ds = GRID.filter(L => L >= gref + FIRST_MIN && L >= gmax + 0.5 && L <= lim2 + 0.01);
+        stats.push(ds.length ? [Math.min(...ds) - gmin, Math.min(...ds) - gmax] : null);
+        firsts.push(ds.length ? Math.min(...ds) - gref : null);
+        if (ds.length && Math.min(...ds) - gmin > 2.8) highFirst++;
         const mid = pAt(e, (a0 + a1) / 2, 0.62), c1 = pAt(e, a0 + 0.1, 0.62), c2 = pAt(e, a1 - 0.1, 0.62);
         const blk = blockedBy(...mid) || blockedBy(...c1) || blockedBy(...c2);
         if (blk && ds.length) collisions++;
@@ -248,7 +251,9 @@ const GP = (() => {
         if (UP) { if (UP !== 1.5) cnt('Ausgleichsrahmen 1,00 m'); if (UP !== 1) cnt('Ausgleichsrahmen 0,50 m'); cnt('Stellrahmen 2,00 × 0,65 m', -1); }
         if (K2 || K1 || K5 || UP) ausgl++;
         const legs = [[r.G[j].pi, r.G[j].gi, pa], [r.G[j].po, r.G[j].go, pb]].map(([p, gb, pl]) => { const fb = foot - 2 * pl[0] - pl[1] - 0.5 * pl[2] + pl[3]; const sp = fb - gb; maxSp = Math.max(maxSp, sp); const bad = sp > 0.6 || sp < 0; if (bad) longSp++; return { p, gb, fb, sp, bad }; });
-        cnt('Fußspindel', 2); cnt('Unterlagsbohle', 1); cnt('Stellrahmen 2,00 × 0,65 m', Math.round((top - foot) / 2)); cnt('Geländerpfosten oberste Lage');
+        const gLo = Math.min(...ds.filter(v => GRID.some(G => Math.abs(G - v) < 0.01)).concat([top])), xtra = +(gLo - lo).toFixed(2);
+        if (xtra > 0.01) { if (xtra >= 0.99) cnt('Ausgleichsrahmen 1,00 m (Zwischenlage)', 1); if (Math.abs(xtra - 0.5) < 0.01 || Math.abs(xtra - 1.5) < 0.01) cnt('Ausgleichsrahmen 0,50 m (Zwischenlage)', 1); }
+        cnt('Fußspindel', 2); cnt('Unterlagsbohle', 1); cnt('Stellrahmen 2,00 × 0,65 m', Math.round((top - gLo) / 2) + 1); cnt('Geländerpfosten oberste Lage');
         r.std.push({ lo, top, foot, legs, levels: ds.filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b) });
       }
       r.fields.forEach((f, i) => {
@@ -282,13 +287,13 @@ const GP = (() => {
     }
     if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
       flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
-    if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem Gelände, weil das Gelände dort tiefer liegt als am Rest des Hauses. Dort eine Zwischenlage auf Ausgleichsrahmen prüfen.`]);
+    if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem tiefsten Geländepunkt, weil das Gelände innerhalb des Feldes stark fällt (Treppe, Mauer, Böschung). Dort vor Ort eine Zwischenlage auf Ausgleichsrahmen festlegen.`]);
     if (kind === 'dach' && !flat) { const gap = 0.95 - OV.eave;
       flags.push([raw.over ? 'Dachüberstand' : 'Dachüberstand angenommen', `${raw.over ? 'Dachüberstand vom Bauleiter eingegeben: ' + f2(OV.eave) + ' m.' : 'Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ' + f2(OV.eave) + ' m.'} Von der Traufkante bis zur Schutzwand bleiben ${f2(gap)} m, ${gap >= MIN_GAP ? 'Mindestabstand ' + f2(MIN_GAP) + ' m eingehalten' : 'weniger als die geforderten ' + f2(MIN_GAP) + ' m: außen Konsolen 0,36 m an der obersten Lage (in der Materialliste)'}. Überstand vor Ort messen.`]); }
     flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, shift, firsts, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, TOP, shift, firsts, stats, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
-  return { layout, outline, planeOf, sampler, frameFrom, inPoly, f2 };
+  return { layout, setRule, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();
 if (typeof module !== 'undefined') module.exports = GP;
