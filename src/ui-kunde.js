@@ -85,6 +85,7 @@ function render() {
   const what = opt === 'maler' ? 'Fassadengerüst rund ums Haus' : opt === 'dach' ? (MODEL.dach.flat ? 'Dachgerüst mit Seitenschutz an der Dachkante' : 'Dachgerüst mit Fangnetz an der Traufe') : 'Gerüst mit Fangnetz an der Modulseite' + (pvSides.size > 1 ? 'n' : '');
   $('sumTxt').innerHTML = '<b></b><p class="note" style="margin:4px 0 0"></p>';
   $('sumTxt').firstChild.textContent = what;
+  kundePreis(model, kind);
   $('sumTxt').lastChild.textContent = `Gerüstlänge ca. ${f2(len)} m, oberste Arbeitsebene ca. ${f2(top)} m. Genaue Planung nach Ihrer Anfrage durch unseren Bauleiter.`;
 }
 const PV_PREF = ['Süd', 'Südwest', 'Südost', 'West', 'Ost', 'Nordwest', 'Nordost', 'Nord'];
@@ -97,3 +98,18 @@ document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => camTo(vie
 window.__GP_TEST = { setRaw: r => { $('s1').hidden = true; $('app').hidden = false; if (!renderer) init3d(); RAW = r; pin = null; tags = [];
   MODEL = { maler: GP.layout(RAW, 'maler'), dach: GP.layout(RAW, 'dach') }; buildScene(RAW, MODEL.maler); clearScaffold(); addPin();
   $('facts').innerHTML = '<dt>Dachform</dt><dd>Test</dd>'; $('load').hidden = true; show('s2'); } };
+
+// ---------- Preis (Entwurf 2027) und Uploads ----------
+let PN = 0;
+async function kundePreis(model, kind) { const n = ++PN; $('priceTxt').textContent = 'wird berechnet …';
+  if (!RAW.fahrt) RAW.fahrt = PREIS.fahrzeit(RAW.lat, RAW.lon); const fz = await RAW.fahrt; if (n !== PN) return;
+  const P = PREIS.rechne(model, kind, { kunde: 'privat', lk: 'lk3', fahrt: fz, pv: opt === 'pv' }), e = PREIS.eur;
+  if (fz.luft > PREIS_CFG.maxKm) { $('priceTxt').textContent = 'Ihr Haus liegt außerhalb unseres festen Einsatzgebiets. Wir prüfen Ihre Anfrage und melden uns mit einem Angebot.'; return; }
+  const lo = Math.round(P.sum * 0.9 / 10) * 10, hi = Math.round(P.sum * 1.1 / 10) * 10;
+  $('priceTxt').innerHTML = '<span class="big"></span><span class="l1"></span><br><span class="l2 note"></span>';
+  $('priceTxt').querySelector('.big').textContent = `${e(lo)} bis ${e(hi)}`;
+  $('priceTxt').querySelector('.l1').textContent = `für Auf- und Abbau, An- und Abfahrt${P.netz ? ', Fangnetz' : ''}, netto zzgl. 19 % MwSt.`;
+  $('priceTxt').querySelector('.l2').textContent = `Miete ab Freigabe rund ${e(P.miete)} je Woche${opt === 'pv' ? ' (die ersten ' + PREIS_CFG.pvFreiWochen + ' Wochen inklusive)' : ''}. Gerüstfläche ca. ${P.F.A} m².`;
+}
+$('files').onchange = () => { const fs = [...$('files').files]; $('fileList').innerHTML = fs.map(() => '<li></li>').join('');
+  [...$('fileList').children].forEach((li, i) => li.textContent = `${fs[i].name} (${Math.max(1, Math.round(fs[i].size / 1024))} KB)`); };

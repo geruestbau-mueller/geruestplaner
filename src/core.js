@@ -93,7 +93,7 @@ async function fetchRaw(address, log, picked) {
     if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];

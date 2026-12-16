@@ -11,6 +11,7 @@ function showModel(first) {
   $('flags').innerHTML = model.flags.map(([h, t]) => `<li><span class="flag">${h}.</span> ${t}</li>`).join('');
   $('mat').innerHTML = Object.entries(model.counts).filter(([, n]) => n > 0).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join('');
   $('matTitle').textContent = 'Materialliste ' + (kind === 'dach' ? 'Dachgerüst' : 'Malergerüst');
+  renderPreis(model);
   $('chips').innerHTML = [['Gerüstlänge', f2(model.len) + ' m'], ['Felder', model.nFields], ['Teile', model.total], ['Traufe', '+' + f2(model.eaveMain) + ' m'], ['Dach', Math.round(model.pitch) + '°']].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');
 }
 
@@ -51,3 +52,22 @@ let timer = null; $('play').onclick = () => { clearInterval(timer); let v = 0; s
 $('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', spinning); };
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { const v = views[b.dataset.cam]; if (!v) return; tween = { st: performance.now(), dur: 900, p0: cam.position.clone(), t0: ctl.target.clone(), p1: new T.Vector3(...v[0]), t1: new T.Vector3(...v[1]) }; });
 window.__GP_TEST = { cam: (p, t) => { tween = null; cam.position.set(...p); ctl.target.set(...t); }, setRaw: r => { RAW = r; if (!renderer) init3d(); $('empty').hidden = true; showModel(true); $('bar').hidden = false; } };
+// ---------- Preis (Entwurf 2027) ----------
+let LAST = null;
+const cfgGet = p => p.split('.').reduce((o, k) => o[k], PREIS_CFG), cfgSet = (p, v) => { const ks = p.split('.'), last = ks.pop(); ks.reduce((o, k) => o[k], PREIS_CFG)[last] = v; };
+document.querySelectorAll('[data-c]').forEach(el => { el.value = cfgGet(el.dataset.c); el.onchange = () => { const v = +String(el.value).replace(',', '.'); if (isFinite(v)) cfgSet(el.dataset.c, v); renderPreis(); }; });
+['pKunde', 'pLk', 'pMin'].forEach(id => $(id).onchange = () => renderPreis());
+async function ensureFahrt() { if (!RAW) return null; if (!RAW.fahrt) RAW.fahrt = PREIS.fahrzeit(RAW.lat, RAW.lon); return RAW.fahrt; }
+async function renderPreis(model) { if (model) LAST = model; if (!LAST || !RAW) return; const out = $('pOut');
+  let fz = await ensureFahrt(); const man = $('pMin').value.trim(); if (man !== '') fz = Object.assign({}, fz, { min: +man.replace(',', '.'), quelle: 'von Hand' });
+  const P = PREIS.rechne(LAST, kind, { kunde: $('pKunde').value, lk: $('pLk').value, fahrt: fz }), e = PREIS.eur;
+  const rows = [];
+  rows.push(`<tr class="pside"><td>Fahrzeit Lager → Baustelle (${fz.quelle})</td><td>${Math.round(fz.min)} min · ${Math.round(fz.km)} km</td></tr>`);
+  for (const s of P.F.seiten) rows.push(`<tr class="pside"><td>${s.name}: ${f2(s.len)} m × bis ${f2(s.h)} m hoch</td><td>${Math.round(s.a)} m²</td></tr>`);
+  for (const [t, v] of P.pos) rows.push(`<tr><td></td><td>${e(v)}</td></tr>`);
+  rows.push(`<tr class="ptot"><td>Montage netto</td><td>${e(P.sum)}</td></tr>`);
+  rows.push(`<tr><td>Miete je angefangene Woche ab Freigabe (${f2(PREIS_CFG.mieteProzent)} % aller Positionen, mind. ${e(PREIS_CFG.mieteMin)})</td><td>${e(P.miete)}</td></tr>`);
+  rows.push(`<tr class="pside"><td>Beispiel 4 Wochen: Montage + 4 × Miete</td><td>${e(P.sum + 4 * P.miete)}</td></tr>`);
+  out.className = ''; out.innerHTML = `<table>${rows.join('')}</table>` + (P.hinweise.length ? `<p class="note">${P.hinweise.map(h => '• ' + h).join('<br>')}</p>` : '') + '<p class="note">Fläche nach ATV DIN 18451: je Feld Länge × Höhe vom tiefsten Geländepunkt bis Oberkante Seitenschutz (oberste Lage + 1,00 m). Alles netto.</p>';
+  const tds = out.querySelectorAll('tr:not(.pside):not(.ptot) td:first-child'); P.pos.forEach((p, k) => tds[k].textContent = p[0]);
+}

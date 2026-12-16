@@ -54,7 +54,8 @@ dt{color:var(--mut)}dd{margin:0;font-weight:700}
 .sides{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.sides button[aria-pressed=true]{background:#16181b;color:#fff;border-color:#16181b}
 .sum{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .price{border:2px dashed #c9cdd2;border-radius:10px;padding:12px 14px;margin:12px 0;color:var(--mut);font-size:14px}
-.price b{display:block;color:var(--ink);font-size:18px}
+.price b{display:block;color:var(--ink);font-size:18px}.price{border-style:solid;border-color:var(--ink);color:var(--ink)}.price .big{font-size:28px;font-weight:800;display:block;line-height:1.2}
+.up{margin:12px 0}.upbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600}#fileList{margin:8px 0 0;padding-left:1.2em}
 .back{background:none;border:0;color:var(--mut);text-decoration:underline;padding:0;min-height:36px;font-weight:400}
 .proto-box{background:#fff8e1;border:1px solid #f0d88a;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
 @media(max-width:900px){#app{grid-template-columns:1fr;height:auto}#stage{height:56vh}aside{border-left:0;border-top:1px solid var(--line)}}
@@ -100,7 +101,9 @@ dt{color:var(--mut)}dd{margin:0;font-weight:700}
 <div id="pvBox" hidden><b>Auf welche Dachseite kommen die Module?</b><div class="sides" id="sides"></div><p class="note" id="pvHint">Bitte eine oder mehrere Seiten wählen.</p></div>
 <div class="sum" id="sum" hidden>
 <div id="sumTxt"></div>
-<div class="price"><b>Preis</b>Wird hier aus dem Angebotsrechner eingesetzt.</div>
+<div class="price" id="price"><b>Preis</b><span id="priceTxt">wird berechnet …</span></div>
+<div class="up"><b>Fotos und Pläne (freiwillig)</b><p class="note" style="margin:2px 0 8px">Fotos vom Haus, Grundrisse, Schnitte oder Ansichten helfen uns, Türen, Balkone und Vordächer gleich richtig einzuplanen.</p>
+<label class="upbtn">Dateien auswählen<input id="files" type="file" multiple accept="image/*,application/pdf" hidden></label><ul id="fileList" class="note"></ul></div>
 <button class="primary" id="req" style="width:100%">Unverbindliches Angebot anfordern</button>
 <div class="proto-box" id="reqNote" hidden>Prototyp: In der echten Version wird die Anfrage mit genau diesem Gerüst im Dashboard gespeichert und als Version 1 festgeschrieben.</div>
 </div>
@@ -532,7 +535,7 @@ async function fetchRaw(address, log, picked) {
     if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];
@@ -682,6 +685,77 @@ function buildScaffold(model, kind) {
   for (const t of tags) { const el = document.createElement('div'); el.className = 'tag ' + t.c; el.textContent = t.t; t.el = el; $('tags').appendChild(el); }
   afterScaffold();
 }
+// ---------- Preislogik 2027 (Entwurf 16.12.2026) ----------
+// Montage = Einsatzpauschale + Gerüstfläche × m²-Satz × Höhenfaktor (Höhenfaktor nur privat)
+// Einsatzpauschale = Grundbetrag + Fahrten × einfache Fahrzeit (auf 15 min aufgerundet) × Kolonnensatz
+// Miete je angefangene Woche = Prozent aller Positionen, mindestens Mindestmiete
+// Alle Werte netto. Die Werte gehören später in die Einstellungsmaske im Dashboard.
+const PREIS_CFG = {
+  grund: 700, kolonne: 210, fahrten: 4, runden: 15,
+  satz: { privat: { lk3: 5.0, lk4: 5.7 }, gewerblich: { lk3: 4.5, lk4: 5.2 } },
+  hoehe: [[3.9, 0.8], [4.9, 0.9], [Infinity, 1.0]],
+  dachfang: { privat: 12, gewerblich: 10 },
+  mieteProzent: 5, mieteMin: 75, pvFreiWochen: 2,
+  lager: { lat: null, lon: null, adresse: 'Grandkaule 15, 53859 Niederkassel' },
+  maxKm: 75, gewerbeIndividuellAb: 500
+};
+const PREIS = (() => {
+  const C = PREIS_CFG;
+  const hav = (a, b, c, d) => { const R = 6371, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+  async function lager() {
+    if (C.lager.lat) return C.lager;
+    try { const j = await (await fetch(PHOTON(C.lager.adresse))).json(); const f = (j.features || [])[0];
+      if (f) { C.lager.lon = f.geometry.coordinates[0]; C.lager.lat = f.geometry.coordinates[1]; } } catch (e) {}
+    if (!C.lager.lat) { C.lager.lat = 50.8135; C.lager.lon = 7.0402; C.lager.geschaetzt = true; }
+    return C.lager;
+  }
+  // Fahrzeit Lager → Baustelle: Routenplaner (OSRM), sonst Schätzung aus Luftlinie
+  async function fahrzeit(lat, lon) {
+    const L = await lager(), luft = hav(L.lat, L.lon, lat, lon);
+    try { const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4000);
+      const j = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${L.lon},${L.lat};${lon},${lat}?overview=false`, { signal: ctl.signal })).json(); clearTimeout(to);
+      if (j.routes && j.routes[0]) return { min: j.routes[0].duration / 60, km: j.routes[0].distance / 1000, quelle: 'Routenplaner', luft };
+    } catch (e) {}
+    return { min: 5 + luft * 1.3 * 60 / 50, km: luft * 1.3, quelle: 'geschätzt aus Luftlinie', luft };
+  }
+  // Gerüstfläche nach ATV DIN 18451: je Feld Länge × Höhe von der Aufstandsfläche bis Oberkante Seitenschutz (+1,00 m)
+  function flaeche(model) {
+    const by = {}; let A = 0, Ah = 0;
+    for (const r of model.runs) { let a = 0, hmax = 0, len = 0;
+      r.fields.forEach((f, i) => { const ds = r.decks[i]; if (!ds || !ds.length) return;
+        const g = Math.min(r.G[i].gi, r.G[i].go, r.G[i + 1].gi, r.G[i + 1].go), h = Math.max(...ds) + 1.0 - g;
+        a += f * h; hmax = Math.max(hmax, h); len += f; });
+      if (!len) continue;
+      const fak = C.hoehe.find(([u]) => hmax < u)[1]; // Höhenfaktor je Seite nach ihrer größten Gerüsthöhe
+      const s = by[r.name] || (by[r.name] = { name: r.name, len: 0, h: 0, a: 0, ah: 0 });
+      s.len += len; s.h = Math.max(s.h, hmax); s.a += a; s.ah += a * fak; A += a; Ah += a * fak; }
+    return { A: Math.ceil(A), Ah, seiten: Object.values(by) };
+  }
+  function rechne(model, kind, opt) {
+    const o = Object.assign({ kunde: 'privat', lk: 'lk3', pv: false }, opt);
+    const F = flaeche(model), fz = o.fahrt;
+    const t = fz ? Math.max(C.runden, Math.ceil(fz.min / C.runden) * C.runden) / 60 : null;
+    const einsatz = t === null ? null : C.grund + C.fahrten * t * C.kolonne;
+    const satz = C.satz[o.kunde][o.lk], hf = o.kunde === 'privat' ? F.Ah / Math.max(1e-9, F.A) : 1;
+    const m2 = F.A * satz * hf;
+    const pos = [];
+    if (einsatz !== null) pos.push(['Einsatzpauschale (Grundbetrag ' + eur(C.grund) + ' + ' + C.fahrten + ' Fahrten × ' + f2(t) + ' h × ' + eur(C.kolonne) + ')', einsatz]);
+    pos.push([`Gerüstfläche ${F.A} m² × ${f2(satz)} €${hf < 0.999 ? ' × Höhenfaktor ' + f2(hf) : ''}`, m2]);
+    const netz = kind === 'dach' ? (model.counts['Schutznetz Dachfang (Meter)'] || 0) : 0;
+    if (netz) pos.push([`Dachfang mit Fangnetz ${netz} lfm × ${eur(C.dachfang[o.kunde])}`, netz * C.dachfang[o.kunde]]);
+    const sum = pos.reduce((s, p) => s + p[1], 0);
+    const miete = Math.max(C.mieteMin, sum * C.mieteProzent / 100);
+    const hinweise = [];
+    if (fz && fz.luft > C.maxKm) hinweise.push(`Über ${C.maxKm} km Luftlinie: individuelle Anfrage.`);
+    if (o.kunde === 'gewerblich' && F.A >= C.gewerbeIndividuellAb) hinweise.push(`Gewerblich ab ${C.gewerbeIndividuellAb} m²: individuell kalkulieren.`);
+    if (o.pv) hinweise.push(`Photovoltaik: Miete erst ab der ${C.pvFreiWochen + 1}. Woche. Die PV-Pauschale 2027 ist noch nicht festgelegt, gerechnet ist hier die normale Formel.`);
+    if (einsatz === null) hinweise.push('Fahrzeit fehlt noch, Einsatzpauschale nicht enthalten.');
+    return { F, t, einsatz, satz, hf, m2, netz, pos, sum, miete, hinweise, fz, o };
+  }
+  const eur = v => Math.round(v).toLocaleString('de-DE') + ' €';
+  return { C, fahrzeit, flaeche, rechne, eur };
+})();
+
 // ---------- Kunden-Oberfläche ----------
 let RAW = null, MODEL = {}, opt = null, pvSides = new Set(), pin = null, pvAuto = false;
 const ROOF = { '1000': 'Flachdach', '2100': 'Pultdach', '2200': 'Versetztes Pultdach', '3100': 'Satteldach', '3200': 'Walmdach', '3300': 'Krüppelwalmdach', '3400': 'Mansarddach', '3500': 'Zeltdach', '3600': 'Kegeldach', '3700': 'Kuppeldach', '3800': 'Sheddach', '3900': 'Bogendach', '4000': 'Turmdach', '5000': 'Mischform', '9999': 'Sonstige Dachform' };
@@ -769,6 +843,7 @@ function render() {
   const what = opt === 'maler' ? 'Fassadengerüst rund ums Haus' : opt === 'dach' ? (MODEL.dach.flat ? 'Dachgerüst mit Seitenschutz an der Dachkante' : 'Dachgerüst mit Fangnetz an der Traufe') : 'Gerüst mit Fangnetz an der Modulseite' + (pvSides.size > 1 ? 'n' : '');
   $('sumTxt').innerHTML = '<b></b><p class="note" style="margin:4px 0 0"></p>';
   $('sumTxt').firstChild.textContent = what;
+  kundePreis(model, kind);
   $('sumTxt').lastChild.textContent = `Gerüstlänge ca. ${f2(len)} m, oberste Arbeitsebene ca. ${f2(top)} m. Genaue Planung nach Ihrer Anfrage durch unseren Bauleiter.`;
 }
 const PV_PREF = ['Süd', 'Südwest', 'Südost', 'West', 'Ost', 'Nordwest', 'Nordost', 'Nord'];
@@ -781,6 +856,21 @@ document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => camTo(vie
 window.__GP_TEST = { setRaw: r => { $('s1').hidden = true; $('app').hidden = false; if (!renderer) init3d(); RAW = r; pin = null; tags = [];
   MODEL = { maler: GP.layout(RAW, 'maler'), dach: GP.layout(RAW, 'dach') }; buildScene(RAW, MODEL.maler); clearScaffold(); addPin();
   $('facts').innerHTML = '<dt>Dachform</dt><dd>Test</dd>'; $('load').hidden = true; show('s2'); } };
+
+// ---------- Preis (Entwurf 2027) und Uploads ----------
+let PN = 0;
+async function kundePreis(model, kind) { const n = ++PN; $('priceTxt').textContent = 'wird berechnet …';
+  if (!RAW.fahrt) RAW.fahrt = PREIS.fahrzeit(RAW.lat, RAW.lon); const fz = await RAW.fahrt; if (n !== PN) return;
+  const P = PREIS.rechne(model, kind, { kunde: 'privat', lk: 'lk3', fahrt: fz, pv: opt === 'pv' }), e = PREIS.eur;
+  if (fz.luft > PREIS_CFG.maxKm) { $('priceTxt').textContent = 'Ihr Haus liegt außerhalb unseres festen Einsatzgebiets. Wir prüfen Ihre Anfrage und melden uns mit einem Angebot.'; return; }
+  const lo = Math.round(P.sum * 0.9 / 10) * 10, hi = Math.round(P.sum * 1.1 / 10) * 10;
+  $('priceTxt').innerHTML = '<span class="big"></span><span class="l1"></span><br><span class="l2 note"></span>';
+  $('priceTxt').querySelector('.big').textContent = `${e(lo)} bis ${e(hi)}`;
+  $('priceTxt').querySelector('.l1').textContent = `für Auf- und Abbau, An- und Abfahrt${P.netz ? ', Fangnetz' : ''}, netto zzgl. 19 % MwSt.`;
+  $('priceTxt').querySelector('.l2').textContent = `Miete ab Freigabe rund ${e(P.miete)} je Woche${opt === 'pv' ? ' (die ersten ' + PREIS_CFG.pvFreiWochen + ' Wochen inklusive)' : ''}. Gerüstfläche ca. ${P.F.A} m².`;
+}
+$('files').onchange = () => { const fs = [...$('files').files]; $('fileList').innerHTML = fs.map(() => '<li></li>').join('');
+  [...$('fileList').children].forEach((li, i) => li.textContent = `${fs[i].name} (${Math.max(1, Math.round(fs[i].size / 1024))} KB)`); };
 
 }
 </script>

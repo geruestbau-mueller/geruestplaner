@@ -35,6 +35,10 @@ h2{font-size:22px;margin:0 0 12px;font-stretch:112%}
 table{border-collapse:collapse;width:100%;font-size:14px}td{padding:6px 8px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-weight:700}
 ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);font-weight:700}
 .note{color:var(--mut);font-size:13px}
+.pctl{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}.pctl label,.cfg label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:3px}
+select,.cfg input{font:15px Archivo,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;min-height:40px;background:#fff;color:var(--ink)}
+.cfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:8px}.pcfg{margin-top:14px}.pcfg summary{cursor:pointer;font-weight:700;min-height:32px}
+.ptot td{font-size:16px;border-bottom:2px solid var(--ink)}.pside td{color:var(--mut);font-weight:400!important}
 </style></head><body>
 <header><div class="brand">Gerüstbau Müller <span>Gerüstplaner</span></div>
 <form id="f"><div class="ac"><input id="addr" placeholder="Adresse in NRW: Straße, Hausnummer, Ort" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug"><ul id="sug" role="listbox" hidden></ul></div><button id="go">Planen</button></form>
@@ -48,6 +52,17 @@ ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);fon
 <button id="spin" aria-pressed="false">Rundflug</button><button data-cam="iso">Übersicht</button><button data-cam="top">Draufsicht</button>
 </div></section>
 <main>
+<section id="preisSec"><h2>Preis (Entwurf Preislogik 2027)</h2>
+<div class="pctl"><label>Kunde <select id="pKunde"><option value="privat">privat</option><option value="gewerblich">gewerblich</option></select></label>
+<label>Lastklasse <select id="pLk"><option value="lk3">LK 3 (Anstrich, Reinigung, Dach)</option><option value="lk4">LK 4 / W 09 (Dämmen, Putz, Klinker)</option></select></label></div>
+<div id="pOut" class="note">Noch keine Adresse geplant.</div>
+<details class="pcfg"><summary>Werte zum Testen ändern</summary><div class="cfg">
+<label>Grundbetrag € <input data-c="grund" type="number" step="10"></label><label>Kolonnensatz €/h <input data-c="kolonne" type="number" step="5"></label>
+<label>Fahrten je Auftrag <input data-c="fahrten" type="number" step="1"></label><label>m² privat LK 3 <input data-c="satz.privat.lk3" type="number" step="0.1"></label>
+<label>m² privat LK 4 <input data-c="satz.privat.lk4" type="number" step="0.1"></label><label>m² gewerbl. LK 3 <input data-c="satz.gewerblich.lk3" type="number" step="0.1"></label>
+<label>m² gewerbl. LK 4 <input data-c="satz.gewerblich.lk4" type="number" step="0.1"></label><label>Miete % je Woche <input data-c="mieteProzent" type="number" step="0.5"></label>
+<label>Fahrzeit min (leer = Routenplaner) <input id="pMin" type="number" step="1" placeholder="auto"></label></div>
+<p class="note">Änderungen gelten nur in diesem Browserfenster, bis zum Neuladen.</p></details></section>
 <section><h2>Das muss geklärt werden</h2><ol id="flags"><li class="note">Noch keine Adresse geplant.</li></ol></section>
 <section><h2 id="matTitle">Materialliste</h2><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt, allgemeine Bauteilnamen (Rux Super 65), noch nicht auf Artikelnummern abgebildet.</p></section>
 <section><h2>Regeln dieser Testversion</h2><ol class="note">

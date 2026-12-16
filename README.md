@@ -54,3 +54,14 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 4. Gauben: Das DOM per WCS hat nur 1 m Raster, Gauben auf Einfamilienhäusern verschwimmen. Besser: Laserpunktwolke NRW (3D-Messdaten, LAS) serverseitig je Gebäude auswerten. Fenster, Türen, Markisen fehlen. Haustür soll der Kunde per Klick markieren (Breite noch ungeklärt).
 5. Geplantes Gerüst als Datensatz am Lead speichern, bei Kundenbestätigung einfrieren (Version 1), im Dashboard per Klick in die Baustellenakte übernehmen.
 6. Kundenseite: „Nein, stimmt nicht“ → bisherige Maßeingabe, Lead markieren „Gebäude nicht bestätigt“.
+
+## Preislogik 2027 (Entwurf, 16.12.2026) – `src/preis.js`
+
+- Montage = Einsatzpauschale + Gerüstfläche × m²-Satz × Höhenfaktor (nur privat, je Seite nach größter Gerüsthöhe).
+- Einsatzpauschale = Grundbetrag 700 € + 4 Fahrten × einfache Fahrzeit (auf 15 min aufgerundet) × 210 €/h. Gleichzeitig Mindestpreis.
+- m²-Sätze: privat 5,00 / 5,70 €, gewerblich 4,50 / 5,20 € (LK 3 / LK 4). Dachfang Netz 12 / 10 €/lfm.
+- Miete je angefangene Woche ab Freigabe: 5 % aller Positionen, mindestens 75 €. PV: erste 2 Wochen inklusive.
+- Gerüstfläche nach ATV DIN 18451 aus der Einteilung: je Feld Länge × (oberste Lage + 1,00 m − tiefster Geländepunkt).
+- Fahrzeit: Test über den öffentlichen OSRM-Server (nur für den Prototyp, Nutzungsbedingungen beachten), sonst Schätzung aus Luftlinie. Für den Betrieb einen eigenen Routing-Dienst oder einen bezahlten Dienst nehmen.
+- Alle Werte stehen in `PREIS_CFG` und gehören später in die Einstellungsmaske im Dashboard. In `intern.html` lassen sie sich zum Testen ändern.
+- Kunde: Datei-Upload (Fotos, Pläne als Bild oder PDF) ist im Prototyp nur Oberfläche, es wird nichts übertragen.

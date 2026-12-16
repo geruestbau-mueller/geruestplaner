@@ -54,7 +54,8 @@ dt{color:var(--mut)}dd{margin:0;font-weight:700}
 .sides{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.sides button[aria-pressed=true]{background:#16181b;color:#fff;border-color:#16181b}
 .sum{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .price{border:2px dashed #c9cdd2;border-radius:10px;padding:12px 14px;margin:12px 0;color:var(--mut);font-size:14px}
-.price b{display:block;color:var(--ink);font-size:18px}
+.price b{display:block;color:var(--ink);font-size:18px}.price{border-style:solid;border-color:var(--ink);color:var(--ink)}.price .big{font-size:28px;font-weight:800;display:block;line-height:1.2}
+.up{margin:12px 0}.upbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600}#fileList{margin:8px 0 0;padding-left:1.2em}
 .back{background:none;border:0;color:var(--mut);text-decoration:underline;padding:0;min-height:36px;font-weight:400}
 .proto-box{background:#fff8e1;border:1px solid #f0d88a;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
 @media(max-width:900px){#app{grid-template-columns:1fr;height:auto}#stage{height:56vh}aside{border-left:0;border-top:1px solid var(--line)}}
@@ -100,7 +101,9 @@ dt{color:var(--mut)}dd{margin:0;font-weight:700}
 <div id="pvBox" hidden><b>Auf welche Dachseite kommen die Module?</b><div class="sides" id="sides"></div><p class="note" id="pvHint">Bitte eine oder mehrere Seiten wählen.</p></div>
 <div class="sum" id="sum" hidden>
 <div id="sumTxt"></div>
-<div class="price"><b>Preis</b>Wird hier aus dem Angebotsrechner eingesetzt.</div>
+<div class="price" id="price"><b>Preis</b><span id="priceTxt">wird berechnet …</span></div>
+<div class="up"><b>Fotos und Pläne (freiwillig)</b><p class="note" style="margin:2px 0 8px">Fotos vom Haus, Grundrisse, Schnitte oder Ansichten helfen uns, Türen, Balkone und Vordächer gleich richtig einzuplanen.</p>
+<label class="upbtn">Dateien auswählen<input id="files" type="file" multiple accept="image/*,application/pdf" hidden></label><ul id="fileList" class="note"></ul></div>
 <button class="primary" id="req" style="width:100%">Unverbindliches Angebot anfordern</button>
 <div class="proto-box" id="reqNote" hidden>Prototyp: In der echten Version wird die Anfrage mit genau diesem Gerüst im Dashboard gespeichert und als Version 1 festgeschrieben.</div>
 </div>
