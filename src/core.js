@@ -98,9 +98,9 @@ async function fetchRaw(address, log, picked) {
     for (const gr of b.grounds) { const xs = gr.map(p => p[0]), ys = gr.map(p => p[1]);
       for (let Ex = Math.ceil(Math.min(...xs)) + 0.5; Ex < Math.max(...xs); Ex += 1) for (let Ny = Math.ceil(Math.min(...ys)) + 0.5; Ny < Math.max(...ys); Ny += 1) {
         if (!inP(Ex, Ny, gr)) continue; const i = Math.floor((Ex - x0) / dom.cell), j = Math.floor((y0 + n - Ny) / dom.cell); if (i < 0 || j < 0 || i >= dom.w || j >= dom.h) continue; const gv = green(Ex, Ny); if (gv !== null && gv >= 0.06) continue; zs.push(dom.f[j * dom.w + i]); } } // grüne Zellen = Baumkrone über dem Dach, nicht mitzählen
-    if (zs.length < 4) continue; zs.sort((a, c) => a - c); const p90 = zs[Math.floor(zs.length * 0.9)];
+    if (zs.length < 4) continue; zs.sort((a, c) => a - c); const p90 = zs[Math.floor(zs.length * 0.9)], med = zs[Math.floor(zs.length / 2)];
     const rmax = Math.max(...b.roofs.flat().map(p => p[2]));
-    if (rmax - p90 > 1.5 && p90 > b.base + 1.8) { b.roofs = b.grounds.map(gr => gr.map(p => [p[0], p[1], p90])); b.roofType = '1000'; b.h = p90 - b.base; b.korr = true; korr++; } }
+    if (rmax - p90 > 1.5 && p90 > b.base + 1.8) { b.roofs = b.grounds.map(gr => gr.map(p => [p[0], p[1], med])); b.roofType = '1000'; b.h = med - b.base; b.korr = true; korr++; } }
   const total = (performance.now() - t0) / 1000;
   return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, korr, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
