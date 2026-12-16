@@ -9,7 +9,14 @@ function showModel(first) {
   if (first) buildScene(RAW, model);
   buildScaffold(model, kind);
   $('flags').innerHTML = model.flags.map(([h, t]) => `<li><span class="flag">${h}.</span> ${t}</li>`).join('');
-  $('mat').innerHTML = Object.entries(model.counts).filter(([, n]) => n > 0).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join('');
+  { const R = RUX.liste(model.counts), kgf = v => v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' kg';
+    $('mat').innerHTML = '<tr class="mh"><td>Art.-Nr.</td><td>Rux Super 65</td><td>Stück</td><td>Gewicht</td></tr>' + R.rows.map(() => '<tr><td class="nr"></td><td></td><td></td><td></td></tr>').join('')
+      + (R.eigen.length ? '<tr class="mh"><td></td><td>Ohne Rux-Artikel</td><td>Stück</td><td></td></tr>' + R.eigen.map(() => '<tr><td></td><td></td><td></td><td></td></tr>').join('') : '')
+      + '<tr class="mt"><td></td><td>Gewicht Rux-Teile</td><td></td><td></td></tr>';
+    const trs = [...$('mat').querySelectorAll('tr')].filter(t => !t.classList.contains('mh'));
+    R.rows.forEach((r, i) => { const c = trs[i].cells; c[0].textContent = r.nr; c[1].textContent = r.name; c[1].title = 'aus: ' + r.aus.join(', '); c[2].textContent = r.n; c[3].textContent = kgf(r.n * r.kg); });
+    R.eigen.forEach((r, i) => { const c = trs[R.rows.length + i].cells; c[1].textContent = r.name; c[2].textContent = r.n; });
+    trs[trs.length - 1].cells[3].textContent = kgf(R.kg); }
   $('matTitle').textContent = 'Materialliste ' + (kind === 'dach' ? 'Dachgerüst' : 'Malergerüst');
   renderPreis(model);
   $('chips').innerHTML = [['Gerüstlänge', f2(model.len) + ' m'], ['Felder', model.nFields], ['Teile', model.total], ['Traufe', '+' + f2(model.eaveMain) + ' m'], ['Dach', Math.round(model.pitch) + '°']].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');

@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffd23f;outline-offse
 main{padding:24px max(3vw,16px) 40px;max-width:1300px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:28px}
 h2{font-size:22px;margin:0 0 12px;font-stretch:112%}
 table{border-collapse:collapse;width:100%;font-size:14px}td{padding:6px 8px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-weight:700}
-ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);font-weight:700}
+ol{padding-left:1.2em;margin:0}.mh td{font-weight:700;color:var(--mut);font-size:12px;text-align:left!important}.mt td{font-weight:800;border-top:2px solid var(--ink)}td.nr{font-family:ui-monospace,monospace;color:var(--mut)}#mat td:nth-child(3),#mat td:nth-child(4){text-align:right;white-space:nowrap}#mat td:nth-child(2){font-weight:400}li{margin-bottom:10px}.flag{color:var(--warn);font-weight:700}
 .note{color:var(--mut);font-size:13px}
 .pctl{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}.pctl label,.cfg label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:3px}
 select,.cfg input{font:15px Archivo,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;min-height:40px;background:#fff;color:var(--ink)}
@@ -64,7 +64,7 @@ select,.cfg input{font:15px Archivo,sans-serif;padding:8px 10px;border:1px solid
 <label>Fahrzeit min (leer = Routenplaner) <input id="pMin" type="number" step="1" placeholder="auto"></label></div>
 <p class="note">Änderungen gelten nur in diesem Browserfenster, bis zum Neuladen.</p></details></section>
 <section><h2>Das muss geklärt werden</h2><ol id="flags"><li class="note">Noch keine Adresse geplant.</li></ol></section>
-<section><h2 id="matTitle">Materialliste</h2><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt, allgemeine Bauteilnamen (Rux Super 65), noch nicht auf Artikelnummern abgebildet.</p></section>
+<section><h2 id="matTitle">Materialliste</h2><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt und Rux Super 65 zugeordnet (Artikelnummern und Gewichte aus dem Scafom-rux-Bauteilkatalog, Stand 16.12.2026, unverbindliche Richtwerte). Beläge als Stahlbohlen ULTRA 0,29 m, zwei je Feld; Spindeln 0,50 m angenommen.</p></section>
 <section><h2>Regeln dieser Testversion</h2><ol class="note">
 <li>Wandabstand 0,30 m, Breite 0,65 m, Regelfeld 2,50 m, ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m je Seite. Längere Seiten laufen an den Ecken durch.</li>
 <li>Eine gemeinsame Ebenenteilung im 2-m-Raster für das ganze Haus. Die oberste Lage liegt 1,00 bis 2,00 m (Dachgerüst: bis 1,50 m) unter der Haupttraufe, so verschoben, dass die erste Lage möglichst bei rund 2,40 m über dem tiefsten Geländepunkt des Feldes liegt (nie unter 1,50 m, auf der hohen Seite mindestens 0,50 m Luft). Giebel symmetrisch zum First, ein Feld mittig.</li>
@@ -770,6 +770,60 @@ const PREIS = (() => {
   return { C, fahrzeit, flaeche, rechne, eur };
 })();
 
+// ---------- Rux Super 65: Zuordnung der Planer-Stückliste zu Artikelnummern ----------
+// Quelle: Bauteilkatalog im Scafom-rux-Konfigurator (abgerufen 16.12.2026, Angaben dort „unverbindliche Richtwerte“).
+// Nur Artikelnummer, Bezeichnung, Maß und Gewicht. Teile ohne Katalogeintrag bleiben als eigene Zeile stehen.
+const RUX = (() => {
+  const K = { // Art.-Nr.: [Bezeichnung, Gewicht kg]
+    '01525': ['Vertikalrahmen Stahl SUPER 65 0,50 x 0,65 m', 8.2], '01526': ['Vertikalrahmen Stahl SUPER 65 1,00 x 0,65 m', 11.7],
+    '01531': ['Vertikalrahmen Stahl SUPER 65 1,50 x 0,65 m', 15.4], '01538': ['Vertikalrahmen Stahl SUPER 65 2,00 x 0,65 m', 18.9],
+    '00358': ['Gewindefußplatte Ø 38 mm 0,50 m', 3.7], '01075': ['Gerüstbohle 45 mm 1,00 x 0,24 m (als Unterlage)', 6.0],
+    '04590': ['Belagbohle Stahl ULTRA 0,65 x 0,29 m', 4.0], '04591': ['Belagbohle Stahl ULTRA 1,00 x 0,29 m', 6.2], '04592': ['Belagbohle Stahl ULTRA 1,50 x 0,29 m', 9.3],
+    '04593': ['Belagbohle Stahl ULTRA 2,00 x 0,29 m', 12.4], '04594': ['Belagbohle Stahl ULTRA 2,50 x 0,29 m', 15.7], '04595': ['Belagbohle Stahl ULTRA 3,00 x 0,29 m', 18.3],
+    '04741': ['Alu-Leitergangsrahmen Robust mit Leiter 2,50 x 0,58 m', 23.5], '04742': ['Alu-Leitergangsrahmen Robust mit Leiter 3,00 x 0,58 m', 26.0],
+    '00691': ['Rückengeländer 0,65 m', 1.2], '00693': ['Rückengeländer 1,00 m', 1.8], '00694': ['Rückengeländer 1,50 m', 2.7], '00695': ['Rückengeländer 2,00 m', 3.6], '00696': ['Rückengeländer 2,50 m', 4.4], '00697': ['Rückengeländer 3,00 m', 5.3],
+    '01058': ['Bordbrett 0,65 x 0,15 m', 2.3], '01066': ['Bordbrett 1,00 x 0,17 m', 3.1], '01061': ['Bordbrett 1,50 x 0,17 m', 4.6], '01062': ['Bordbrett 2,00 x 0,17 m', 6.0], '01063': ['Bordbrett 2,50 x 0,17 m', 7.5], '01064': ['Bordbrett 3,00 x 0,17 m', 8.9],
+    '01544': ['Stirngeländer-Rahmen 1,00 x 0,65 m', 11.5], '01546': ['Geländerpfosten mit Traverse 1,00 x 0,65 m', 5.9], '00686': ['Geländerpfosten 1,05 m', 4.2],
+    '01548': ['Geländerpfosten mit Traverse für Schutznetz 2,00 x 0,65 m', 9.4], '06690': ['Geländerpfosten-Sicherung für Schutznetze, gerade', 4.19],
+    '00594_19': ['Kupplungskonsole 0,30 m mit Stutzen', 4.0], '00610': ['Diagonale für Feld 2,50 x 2,00 m (Länge 3,20 m)', 9.2], '04963': ['Normalkupplung BB metrisch', 1.3]
+  };
+  const L = { '0,65': '0', '1,00': '1', '1,50': '2', '2,00': '3', '2,50': '4', '3,00': '5' };
+  const belag = ['04590', '04591', '04592', '04593', '04594', '04595'], holm = ['00691', '00693', '00694', '00695', '00696', '00697'], bord = ['01058', '01066', '01061', '01062', '01063', '01064'];
+  // Planer-Bezeichnung → [[Art.-Nr., Faktor], ...]; null = kein Katalogteil
+  function zuordnen(name) {
+    let m;
+    if (/^Stellrahmen 2,00/.test(name)) return [['01538', 1]];
+    if (/^Ausgleichsrahmen 1,00/.test(name)) return [['01526', 1]];
+    if (/^Ausgleichsrahmen 0,50/.test(name)) return [['01525', 1]];
+    if (/^Fußspindel/.test(name)) return [['00358', 1]];
+    if (name === 'Unterlagsbohle') return [['01075', 1]];
+    if ((m = name.match(/^Durchstiegsbelag (\d,\d\d) m/))) return m[1] === '3,00' ? [['04742', 1]] : m[1] === '2,50' ? [['04741', 1]] : null;
+    if ((m = name.match(/^Belag (\d,\d\d) m$/)) && L[m[1]]) return [[belag[L[m[1]]], 2]]; // zwei Bohlen 0,29 m je Feld (Systembreite 0,65 m)
+    if ((m = name.match(/^Geländerholm (\d,\d\d) m/)) && L[m[1]]) return [[holm[L[m[1]]], 1]];
+    if ((m = name.match(/^Bordbrett (\d,\d\d) m/)) && L[m[1]]) return [[bord[L[m[1]]], 1]];
+    if (/^Stirnseitenschutz/.test(name)) return [['01544', 0.5]]; // Planer zählt 2 Holme je Stirnseite, Rux hat einen Stirngeländer-Rahmen
+    if (name === 'Geländerpfosten oberste Lage') return [['01546', 1]];
+    if (/^Geländerpfosten verlängert/.test(name)) return [['00686', 1]];
+    if (name === 'Schutzwandpfosten 2,00 m') return [['01548', 1]];
+    if (name === 'Netz-Endpfosten') return [['06690', 1]];
+    if (/^Konsole 0,36/.test(name)) return [['00594_19', 1]];
+    if (name === 'Vertikaldiagonale') return [['00610', 1]];
+    if (name === 'Gerüsthalter + Ringschraube') return [['04963', 1]];
+    return null;
+  }
+  function liste(counts) {
+    const rux = {}, eigen = [];
+    for (const [name, n] of Object.entries(counts)) { if (!(n > 0)) continue; const z = zuordnen(name);
+      if (!z) { eigen.push({ name, n }); continue; }
+      for (const [nr, f] of z) { const r = rux[nr] || (rux[nr] = { nr, name: K[nr][0], kg: K[nr][1], n: 0, aus: [] }); r.n += n * f; r.aus.push(name); } }
+    const rows = Object.values(rux).map(r => Object.assign(r, { n: Math.ceil(r.n - 1e-9) })).sort((a, b) => a.nr.localeCompare(b.nr));
+    if (counts['Gerüsthalter + Ringschraube']) eigen.push({ name: 'Gerüsthalter (Länge nach Wandabstand) + Ringschraube', n: counts['Gerüsthalter + Ringschraube'] });
+    const kg = rows.reduce((s, r) => s + r.n * r.kg, 0);
+    return { rows, eigen, kg };
+  }
+  return { liste, K };
+})();
+
 // ---------- UI ----------
 let RAW = null, kind = 'maler', mode = 'kunde';
 function setLift(v) { lifts.forEach((g, i) => g.visible = i <= v); $('lift').value = v; }
@@ -781,7 +835,14 @@ function showModel(first) {
   if (first) buildScene(RAW, model);
   buildScaffold(model, kind);
   $('flags').innerHTML = model.flags.map(([h, t]) => `<li><span class="flag">${h}.</span> ${t}</li>`).join('');
-  $('mat').innerHTML = Object.entries(model.counts).filter(([, n]) => n > 0).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join('');
+  { const R = RUX.liste(model.counts), kgf = v => v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' kg';
+    $('mat').innerHTML = '<tr class="mh"><td>Art.-Nr.</td><td>Rux Super 65</td><td>Stück</td><td>Gewicht</td></tr>' + R.rows.map(() => '<tr><td class="nr"></td><td></td><td></td><td></td></tr>').join('')
+      + (R.eigen.length ? '<tr class="mh"><td></td><td>Ohne Rux-Artikel</td><td>Stück</td><td></td></tr>' + R.eigen.map(() => '<tr><td></td><td></td><td></td><td></td></tr>').join('') : '')
+      + '<tr class="mt"><td></td><td>Gewicht Rux-Teile</td><td></td><td></td></tr>';
+    const trs = [...$('mat').querySelectorAll('tr')].filter(t => !t.classList.contains('mh'));
+    R.rows.forEach((r, i) => { const c = trs[i].cells; c[0].textContent = r.nr; c[1].textContent = r.name; c[1].title = 'aus: ' + r.aus.join(', '); c[2].textContent = r.n; c[3].textContent = kgf(r.n * r.kg); });
+    R.eigen.forEach((r, i) => { const c = trs[R.rows.length + i].cells; c[1].textContent = r.name; c[2].textContent = r.n; });
+    trs[trs.length - 1].cells[3].textContent = kgf(R.kg); }
   $('matTitle').textContent = 'Materialliste ' + (kind === 'dach' ? 'Dachgerüst' : 'Malergerüst');
   renderPreis(model);
   $('chips').innerHTML = [['Gerüstlänge', f2(model.len) + ' m'], ['Felder', model.nFields], ['Teile', model.total], ['Traufe', '+' + f2(model.eaveMain) + ' m'], ['Dach', Math.round(model.pitch) + '°']].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');

@@ -1,5 +1,5 @@
 lay=open('layout.js').read().replace("if (typeof module !== 'undefined') module.exports = GP;","")
-core=open('core.js').read()+'\n'+open('preis.js').read()
+core=open('core.js').read()+'\n'+open('preis.js').read()+'\n'+open('rux.js').read()
 s=open('shell.html').read().replace('__LAYOUT__',lay).replace('__APP__','{\n'+core+'\n'+open('ui-intern.js').read()+'\n}')
 open('../intern.html','w').write(s)
 k=open('shell-kunde.html').read().replace('__LAYOUT__',lay).replace('__CORE__',core).replace('__UI__',open('ui-kunde.js').read())
