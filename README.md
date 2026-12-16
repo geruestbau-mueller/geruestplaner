@@ -35,10 +35,10 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 ## Regeln dieser Version
 
 - Rux Super 65: Wandabstand 0,30 m, Regelfeld 2,50 m, je Seite ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m; längere Seiten laufen an den Ecken durch.
-- Malergerüst: alle 2 m eine Lage, ein gemeinsames Ebenenraster fürs ganze Haus, oberste Lage 1,00 m unter der Haupttraufe, Giebel treppen ab. Unterste Lage: jede Rasterebene ab 0,50 m über dem höchsten Geländepunkt des Feldes wird belegt (Ausgleich unten), damit die erste Lage nicht über ~2,5 m liegt.
+- Malergerüst: alle 2 m eine Lage, ein gemeinsames Ebenenraster fürs ganze Haus, oberste Lage 1,00 m unter der Haupttraufe, Giebel treppen ab. Erste Lage frühestens 1,50 m über dem höchsten Geländepunkt des Feldes, Ziel rund 2,40 m: Das gemeinsame Raster wird dafür um bis zu 0,50 m verschoben (oberste Lage 1,00–1,50 m unter der Traufe). Felder mit erster Lage über 2,80 m bekommen einen Hinweis.
 - Giebel: Feldeinteilung symmetrisch zum First, ein Feld mittig unter dem First, Passfelder außen.
 - Umlauf: Wo ein Lauf um die Ecke in den nächsten übergeht, entfällt der Stirnseitenschutz (`joinStart`/`joinEnd`).
-- Dachüberstand: nicht in LoD2, angenommen 0,40 m Traufe / 0,30 m Ortgang (nur Darstellung und Abstandshinweis).
+- Dachüberstand: nicht in LoD2, Vorgabe 0,50 m. Abstand Traufkante–Schutzwand mindestens 0,30 m, sonst Konsole 0,36 m außen (wird in der Materialliste gezählt).
 - Hang: Ausgleich mit Rahmen 2,00 m bzw. Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0–0,60 m.
 - Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz am Ortgang bis 1,00 m über Dachlinie. Flachdach (roofType 1000 oder < 5°): umlaufend Seitenschutz bis 1,00 m über Dachkante, keine Schutzwand.
 - Mehrteilige Gebäude: eingerüstet wird der gemeinsame Außenumriss aller Gebäudeteile (`GP.outline`).

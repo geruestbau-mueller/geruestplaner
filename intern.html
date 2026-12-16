@@ -51,9 +51,9 @@ ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);fon
 <section><h2 id="matTitle">Materialliste</h2><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt, allgemeine Bauteilnamen (Rux Super 65), noch nicht auf Artikelnummern abgebildet.</p></section>
 <section><h2>Regeln dieser Testversion</h2><ol class="note">
 <li>Wandabstand 0,30 m, Breite 0,65 m, Regelfeld 2,50 m, ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m je Seite. Längere Seiten laufen an den Ecken durch.</li>
-<li>Eine gemeinsame Ebenenteilung im 2-m-Raster für das ganze Haus, oberste Lage 1,00 m unter der Haupttraufe. Unterste Lage spätestens 2,00 m über Gelände. Giebel treppen unter der Dachlinie ab.</li>
+<li>Eine gemeinsame Ebenenteilung im 2-m-Raster für das ganze Haus. Die oberste Lage liegt 1,00 bis 1,50 m unter der Haupttraufe, so verschoben, dass die erste Lage möglichst bei rund 2,40 m über Gelände liegt (nie unter 1,50 m). Giebel symmetrisch zum First, ein Feld mittig.</li>
 <li>Hang: unten Rahmen 2,00 m oder Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0 bis 0,60 m.</li>
-<li>Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz 1,00 m über die Dachlinie am Ortgang.</li>
+<li>Dachgerüst: Dachüberstand 0,50 m angenommen, Abstand Traufkante–Schutzwand mindestens 0,30 m (sonst Konsole). Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz 1,00 m über die Dachlinie am Ortgang.</li>
 <li>Nur NRW. Datenquellen: Adresse OpenStreetMap, Gebäude, Gelände, Oberfläche und Luftbild Geobasis NRW (Datenlizenz Deutschland Zero 2.0).</li></ol></section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -63,7 +63,7 @@ ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);fon
 const GP = (() => {
   const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
   const f2 = v => v.toFixed(2).replace('.', ',');
-  const OVER = { eave: 0.40, verge: 0.30 };
+  const OVER = { eave: 0.50, verge: 0.50 }, MIN_GAP = 0.30, FIRST_MIN = 1.5, FIRST_TARGET = 2.4;
   const COMPASS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
   function frameFrom(raw) {
@@ -161,6 +161,14 @@ const GP = (() => {
   }
 
   function layout(raw, kind) {
+    let best = null;
+    for (let k = 0; k <= 10; k++) { const sh = k * 0.05, m = layoutAt(raw, kind, sh);
+      const fs = m.firsts.filter(v => v !== null); const sc = fs.reduce((a, v) => a + (v - FIRST_TARGET) ** 2 + (v > 2.8 ? 4 : 0), 0) / (fs.length || 1) + sh * 0.2;
+      if (!best || sc < best.sc - 1e-9) best = { sc, m }; }
+    return best.m;
+  }
+
+  function layoutAt(raw, kind, shift) {
     const F = frameFrom(raw), Z0 = F.Z0;
     const gS = sampler(raw.dgm);
     const ground = (X, Z) => { const [E, N] = F.world(X, Z); return gS(E, N) - Z0; };
@@ -223,14 +231,14 @@ const GP = (() => {
     const dormerLimit = (e, a0, a1) => { let lim = -1e9; for (const d of dormers) { if (d.type !== 'Gaube' || !d.flush.includes(e.i)) continue;
       const ts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]].map(([X, Z]) => (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1]);
       if (Math.max(...ts) > a0 && Math.min(...ts) < a1) lim = Math.max(lim, d.top - 1.0 - 0.6); } return lim; };
-    let highFirst = 0;
+    let highFirst = 0; const firsts = [];
     const main = edges.reduce((a, e) => (e.rmin !== null && e.L > a.L ? e : a), { L: 0 });
     // pitch estimate; flat roof = roof type 1000 or under 5°
     let pitch = 0; for (const r of roofs) { if (r.length < 3) continue; const pl = planeOf(r); const gx = pl(1, 0) - pl(0, 0), gz = pl(0, 1) - pl(0, 0); const ang = Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; if (ang < 75) pitch = Math.max(pitch, ang); }
     const flat = T.roofType === '1000' || pitch < 5;
     const allR = roofs.flat().map(p => p[2]); const ridge = Math.max(...allR);
     const eaveMain = main.rmin ?? (ridge * 0.7);
-    const TOP = eaveMain - 1.0;
+    const TOP = eaveMain - 1.0 - shift;
     const GRID = []; for (let k = -6; k <= 6; k++) GRID.push(+(TOP + 2 * k).toFixed(3));
     // corner extensions
     const N = edges.length;
@@ -267,8 +275,9 @@ const GP = (() => {
         const gable = rmax - rmin > 0.5 || (e.rmax - e.rmin > 0.8);
         const limit = gable ? Math.max(rc - 0.2, rmin - 0.5) : rmin - 0.5;
         const lim2 = Math.max(limit, dormerLimit(e, a0, a1));
-        const ds = GRID.filter(L => L >= gmax + 0.5 && L <= lim2 + 0.01);
-        if (ds.length && Math.min(...ds) - gmin > 2.6) highFirst++;
+        const ds = GRID.filter(L => L >= gmax + FIRST_MIN && L <= lim2 + 0.01);
+        if (ds.length && Math.min(...ds) - gmax > 2.8) highFirst++;
+        firsts.push(ds.length ? Math.min(...ds) - gmax : null);
         const mid = pAt(e, (a0 + a1) / 2, 0.62), c1 = pAt(e, a0 + 0.1, 0.62), c2 = pAt(e, a1 - 0.1, 0.62);
         const blk = blockedBy(...mid) || blockedBy(...c1) || blockedBy(...c2);
         if (blk && ds.length) collisions++;
@@ -312,7 +321,7 @@ const GP = (() => {
           const h = (k.gable || flat) ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat;
           if (h > 1.01) {
             if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
-            else { cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
+            else { if (!k.gable && 0.95 - OVER.eave < MIN_GAP) cnt('Konsole 0,36 m (außen, Schutzwand)', 2); cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
           }
         }
       });
@@ -323,6 +332,7 @@ const GP = (() => {
     if (raw.dist > 0.5) flags.push(['Adresspunkt neben dem Gebäude', `Der Adresspunkt liegt ${Math.round(raw.dist)} m neben dem Gebäude. Ich habe das nächste Gebäude genommen (${f2(T.h || 0)} m hoch). Bei Gewerbegrundstücken mit mehreren Gebäuden bitte prüfen, ob es das richtige ist.`]);
     if (raw.parts > 1) flags.push(['Mehrteiliges Gebäude', `Das Gebäude besteht im Modell aus ${raw.parts} Teilen. Eingerüstet ist der gemeinsame Außenumriss. Wo ein höherer Teil über einen niedrigeren hinausragt, ist innen nicht eingerüstet: vor Ort prüfen.`]);
     if (collisions) flags.push(['Hindernis im Gerüststreifen', `${collisions} Felder stoßen an ein Nebengebäude oder eine Gebäudeecke (violett). Dort braucht es eine Lösung vor Ort: Garagendach, Konsole oder Überbrückung.`]);
+    if (shift > 0.001) flags.push(['Ebenen verschoben', `Damit die erste Lage möglichst bei rund 2,40 m über Gelände liegt, sitzt die oberste Lage ${f2(1 + shift)} m unter der Traufe (erlaubt bis 1,50 m).`]);
     flags.push(['Gelände', `Rund ums Haus liegt das Gelände zwischen ${f2(gmin0)} und ${f2(gmax0)} m über dem Gebäudesockel. ${ausgl} Stielpaare stehen auf zusätzlichen Rahmen. ${longSp ? longSp + ' Spindeln liegen außerhalb 0 bis 0,60 m (violett).' : 'Alle Spindeln zwischen 0 und 0,60 m.'}`]);
     if (raw.trees) { const near = raw.trees.filter(t => runs.some(r => r.bnd.some((s, j) => { const p = pAt(r.e, s, 1.0); const [X, Z] = F.loc(t[0], t[1]); return Math.hypot(X - p[0], Z - p[1]) < 2.0; }))).length; if (near) flags.push(['Bäume am Gerüst', `${near} Bäume oder hohe Sträucher stehen weniger als 2 m vom Gerüst entfernt.`]); }
     if (kind === 'dach' && flat) flags.push(['Flachdach', 'Flachdach: umlaufend Seitenschutz bis 1,00 m über die Dachkante, keine Schutzwand. Ist eine Attika von mindestens 1,00 m vorhanden, kann er entfallen: vor Ort prüfen.']);
@@ -331,11 +341,12 @@ const GP = (() => {
     }
     if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
       flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
-    if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,60 m über dem tiefsten Geländepunkt, weil das Gelände im Feld stark fällt. Dort zusätzliche Zwischenlage prüfen.`]);
-    if (kind === 'dach' && !flat) flags.push(['Dachüberstand angenommen', `Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ${f2(OVER.eave)} m an der Traufe und ${f2(OVER.verge)} m am Ortgang. Damit bleiben von der Traufkante bis zur Schutzwand rund ${f2(0.95 - OVER.eave)} m. Überstand vor Ort messen; ist der Abstand zu klein, außen Konsolen setzen.`]);
+    if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem Gelände, weil das Gelände dort tiefer liegt als am Rest des Hauses. Dort eine Zwischenlage auf Ausgleichsrahmen prüfen.`]);
+    if (kind === 'dach' && !flat) { const gap = 0.95 - OVER.eave;
+      flags.push(['Dachüberstand angenommen', `Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ${f2(OVER.eave)} m. Von der Traufkante bis zur Schutzwand bleiben ${f2(gap)} m, ${gap >= MIN_GAP ? 'Mindestabstand ' + f2(MIN_GAP) + ' m eingehalten' : 'weniger als die geforderten ' + f2(MIN_GAP) + ' m: außen Konsolen 0,36 m an der obersten Lage (in der Materialliste)'}. Überstand vor Ort messen.`]); }
     flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, flat, dormers, over: OVER, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, TOP, shift, firsts, eaveMain, ridge, pitch, flat, dormers, over: OVER, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
   return { layout, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();
