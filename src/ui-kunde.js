@@ -1,5 +1,5 @@
 // ---------- Kunden-Oberfläche ----------
-let RAW = null, MODEL = {}, opt = null, pvSides = new Set(), pin = null;
+let RAW = null, MODEL = {}, opt = null, pvSides = new Set(), pin = null, pvAuto = false;
 const ROOF = { '1000': 'Flachdach', '2100': 'Pultdach', '2200': 'Versetztes Pultdach', '3100': 'Satteldach', '3200': 'Walmdach', '3300': 'Krüppelwalmdach', '3400': 'Mansarddach', '3500': 'Zeltdach', '3600': 'Kegeldach', '3700': 'Kuppeldach', '3800': 'Sheddach', '3900': 'Bogendach', '4000': 'Turmdach', '5000': 'Mischform', '9999': 'Sonstige Dachform' };
 const show = id => { for (const s of ['s2', 'sNo', 's3']) $(s).hidden = s !== id; };
 function setLift(v) { lifts.forEach((g, i) => g.visible = i <= v); }
@@ -72,9 +72,12 @@ function render() {
   else if (opt === 'dach') { model = MODEL.dach; kind = 'dach'; }
   else if (opt === 'pv') { kind = 'dach'; const s = eaveSides();
     $('sides').innerHTML = s.map(n => `<button data-s="${n}" aria-pressed="${pvSides.has(n)}"></button>`).join('');
-    [...$('sides').children].forEach(b => { b.textContent = b.dataset.s; b.onclick = () => { pvSides.has(b.dataset.s) ? pvSides.delete(b.dataset.s) : pvSides.add(b.dataset.s); render(); }; });
-    $('pvHint').hidden = pvSides.size > 0;
-    if (pvSides.size) model = Object.assign({}, MODEL.dach, { runs: MODEL.dach.runs.filter(r => pvSides.has(r.name)) }); }
+    [...$('sides').children].forEach(b => { b.textContent = b.dataset.s; b.onclick = () => { pvAuto = false; pvSides.has(b.dataset.s) ? pvSides.delete(b.dataset.s) : pvSides.add(b.dataset.s); render(); }; });
+    $('pvHint').hidden = false; $('pvHint').textContent = !pvSides.size ? 'Bitte eine oder mehrere Seiten wählen.' : pvAuto ? (MODEL.dach.flat ? 'Flachdach: Gerüst rundum vorausgewählt. Bitte prüfen.' : 'Vorausgewählt ist die Seite, die am meisten nach Süden zeigt. Bitte prüfen und bei Bedarf ändern.') : '';
+    if (pvSides.size) { const rs = MODEL.dach.runs.filter(r => pvSides.has(r.name)); if (!rs.some(r => r.treppe)) { const t = MODEL.dach.runs.find(r => r.treppe); const host = rs.slice().sort((a, b) => b.e.L - a.e.L).find(r => r.fields.length >= 3 && Math.abs(r.fields[1] - 2.5) < 0.01 && r.decks[1].length);
+        if (t && host) { const i = 1, top = Math.max(...host.decks[i]), gT = Math.min(host.G[i].go, host.G[i + 1].go), levels = []; for (let y = top; y >= gT + 1.0; y -= 2) levels.unshift(+y.toFixed(3)); const h2 = Object.assign({}, host, { treppe: { i, gT, top, levels } }); rs.splice(rs.indexOf(host), 1, h2); } }
+      model = Object.assign({}, MODEL.dach, { runs: rs.map(r => (r.treppe && !rs.includes(r)) ? r : r) }); }
+    if (model && opt === 'pv') model.runs = model.runs.map(r => r); }
   clearScaffold(); $('sum').hidden = !model; $('reqNote').hidden = true;
   if (!model) return;
   buildScaffold(model, kind); grow();
@@ -84,7 +87,10 @@ function render() {
   $('sumTxt').firstChild.textContent = what;
   $('sumTxt').lastChild.textContent = `Gerüstlänge ca. ${f2(len)} m, oberste Arbeitsebene ca. ${f2(top)} m. Genaue Planung nach Ihrer Anfrage durch unseren Bauleiter.`;
 }
-document.querySelectorAll('.opt').forEach(b => b.onclick = () => { opt = b.dataset.k; if (opt !== 'pv') pvSides.clear(); render(); });
+const PV_PREF = ['Süd', 'Südwest', 'Südost', 'West', 'Ost', 'Nordwest', 'Nordost', 'Nord'];
+document.querySelectorAll('.opt').forEach(b => b.onclick = () => { opt = b.dataset.k; pvSides.clear();
+  if (opt === 'pv') { const s = eaveSides(); if (MODEL.dach.flat) s.forEach(x => pvSides.add(x)); else { const best = PV_PREF.map(p => s.find(x => x === p + 'seite')).find(Boolean) || s[0]; if (best) pvSides.add(best); } pvAuto = true; }
+  render(); });
 $('req').onclick = () => { $('reqNote').hidden = false; };
 $('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', String(spinning)); };
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => camTo(views[b.dataset.cam]));

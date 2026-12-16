@@ -231,6 +231,18 @@ const GP = (() => {
       run.leiter = (e === longest && fl.length >= 3) ? 1 : null;
       runs.push(run);
     }
+    // external stair tower (Treppenturm 2,50 × 1,30 m) on the longest run with a free 2,50 m field; replaces the Leitergang
+    let treppe = null;
+    { const opts = [];
+      for (const r of runs) r.fields.forEach((f, i) => { if (Math.abs(f - 2.5) < 0.01 && !r.blocked[i] && r.decks[i].length) opts.push({ r, i, top: Math.max(...r.decks[i]) }); });
+      opts.sort((a, b) => b.top - a.top || b.r.e.L - a.r.e.L);
+      for (const o of opts) { const r = o.r, i = o.i;
+        const s0 = r.bnd[i], s1 = r.bnd[i + 1], pts = [[s0, 1.6], [s0, 2.25], [s1, 1.6], [s1, 2.25]].map(([s, o]) => pAt(r.e, s, o));
+        if (pts.some(p => blockedBy(...p))) continue;
+        const gT = Math.min(...pts.map(p => ground(...p)), r.G[i].go, r.G[i + 1].go), top = Math.max(...r.decks[i]);
+        const levels = []; for (let y = top; y >= gT + 1.0; y -= 2) levels.unshift(+y.toFixed(3));
+        r.treppe = { i, gT, top, levels }; treppe = { run: r, i, levels, gT }; break; } }
+    for (const r of runs) r.leiter = null; // Leitergang replaced by the stair tower
     // Umlauf: run ends that continue into a neighbouring run at the same level stay open (no Stirnseitenschutz)
     const deckAt = (q, X, Z, y) => { const e = q.e, s = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1];
       if (o < 0.25 || o > 1.0) return false; for (let k = 0; k < q.fields.length; k++) if (s >= q.bnd[k] - 0.05 && s <= q.bnd[k + 1] + 0.05 && q.decks[k].includes(y)) return true; return false; };
@@ -281,6 +293,8 @@ const GP = (() => {
       for (let i = 0; i < n; i += 5) if (r.decks[i].length) cnt('Vertikaldiagonale', r.decks[i].length);
       for (let j = 0; j <= n; j += 2) if (r.std[j]) cnt('Gerüsthalter + Ringschraube', Math.max(1, Math.ceil((r.std[j].top - r.std[j].lo) / 4) + 0));
     }
+    if (treppe) { const nL = treppe.levels.length, h = treppe.levels[nL - 1] - treppe.gT;
+      cnt(`Treppenturm außen 2,50 × 1,30 m (Höhe ${f2(h)} m)`, 1); cnt('Treppenlauf Alu 2,50 m', nL); cnt('Stellrahmen 2,00 × 0,65 m (Treppenturm)', 4 * Math.ceil(h / 2)); cnt('Fußspindel (Treppenturm)', 4); cnt('Treppengeländer', 2 * nL); cnt('Belag 0,65 m Podest (Treppenturm)', 2 * nL); cnt('Geländerholm 2,50 m (Treppenturm außen)', 2 * nL); }
     // flags
     if (raw.dist > 0.5) flags.push(['Adresspunkt neben dem Gebäude', `Der Adresspunkt liegt ${Math.round(raw.dist)} m neben dem Gebäude. Ich habe das nächste Gebäude genommen (${f2(T.h || 0)} m hoch). Bei Gewerbegrundstücken mit mehreren Gebäuden bitte prüfen, ob es das richtige ist.`]);
     if (raw.parts > 1) flags.push(['Mehrteiliges Gebäude', `Das Gebäude besteht im Modell aus ${raw.parts} Teilen. Eingerüstet ist der gemeinsame Außenumriss. Wo ein höherer Teil über einen niedrigeren hinausragt, ist innen nicht eingerüstet: vor Ort prüfen.`]);
@@ -297,9 +311,10 @@ const GP = (() => {
     if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem tiefsten Geländepunkt, weil das Gelände innerhalb des Feldes stark fällt (Treppe, Mauer, Böschung). Dort vor Ort eine Zwischenlage auf Ausgleichsrahmen festlegen.`]);
     if (kind === 'dach' && !flat) { const gap = 0.95 - OV.eave;
       flags.push([raw.over ? 'Dachüberstand' : 'Dachüberstand angenommen', `${raw.over ? 'Dachüberstand vom Bauleiter eingegeben: ' + f2(OV.eave) + ' m.' : 'Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ' + f2(OV.eave) + ' m.'} Von der Traufkante bis zur Schutzwand bleiben ${f2(gap)} m, ${gap >= MIN_GAP ? 'Mindestabstand ' + f2(MIN_GAP) + ' m eingehalten' : 'weniger als die geforderten ' + f2(MIN_GAP) + ' m: außen Konsolen 0,36 m an der obersten Lage (in der Materialliste)'}. Überstand vor Ort messen.`]); }
+    if (treppe) flags.push(['Treppenturm', `Außenliegender Treppenturm 2,50 × 1,30 m an der ${treppe.run.name} mit ${treppe.levels.length} Treppenläufen bis zur obersten Lage. Platz vor dem Gerüst (rund 1,30 m zusätzlich) vor Ort prüfen.`]);
     flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen und Terrassen stehen nicht im Gebäudemodell, Gauben nur grob aus den Laserdaten. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, shift, firsts, stats, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, treppe, TOP, shift, firsts, stats, eaveMain, ridge, pitch, flat, dormers, over: OV, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
   return { layout, setRule, outline, planeOf, sampler, frameFrom, inPoly, f2 };
 })();

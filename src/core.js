@@ -118,7 +118,7 @@ let tween = null, spinning = false;
 const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
 const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
   steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
-  chim: M(0x8a4b3c), endpost: M(0x5d666e, { metalness: 0.5, roughness: 0.45 }), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+  chim: M(0x8a4b3c), stair: M(0xb9c0c7, { metalness: 0.4, roughness: 0.5 }), stairRail: M(0xffc400), endpost: M(0x5d666e, { metalness: 0.5, roughness: 0.45 }), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
 const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(150,200,150,0.28)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(40,95,55,0.95)'; g.lineWidth = 2;
   for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
   const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
@@ -223,6 +223,23 @@ function buildScaffold(model, kind) {
     if (n >= 2 && r.decks.some(d => d.length)) { const mid = pAt((r.bnd[0] + r.bnd[n]) / 2, 2.2); tags.push({ p: [mid[0], Math.max(...r.decks.flat()) + 1.8, mid[1]], t: r.name, c: '' }); }
     r.blocked.forEach((b, i) => { if (b && r.decks[i].length) { const q = pAt((r.bnd[i] + r.bnd[i + 1]) / 2, 1.2); tags.push({ p: [q[0], Math.max(...r.decks[i]) + 1.4, q[1]], t: 'Hindernis', c: 'warn', kol: true }); } });
   }
+  // external stair tower
+  for (const r of model.runs) { if (!r.treppe) continue; const e = r.e, pAt = (s, off) => model.pAt(e, s, off), T0 = r.treppe, ang = Math.atan2(e.u[1], e.u[0]);
+    const s0 = r.bnd[T0.i], s1 = r.bnd[T0.i + 1], O = [0.95, 1.6, 2.25], top = T0.top, G = lifts[0];
+    for (const s of [s0, s1]) for (const o of O.slice(1)) { const [x, z] = pAt(s, o), g = model.ground(x, z); add(new T.BoxGeometry(0.18, 0.02, 0.18), mat.steel, x, g + 0.01, z, G, false); bar([x, g, z], [x, top + 1, z], mat.steel, G, 0.026); }
+    T0.levels.forEach((y, k) => { const L = lifts[Math.max(0, levelsAll.findIndex(v => Math.abs(v - y) < 0.01) + 1)] || lifts[lifts.length - 1];
+      for (const s of [s0, s1]) { const a = pAt(s, 0.95), b = pAt(s, 2.25); bar([a[0], y, a[1]], [b[0], y, b[1]], mat.steel, L, 0.03); }
+      const ro = [pAt(s0, 2.25), pAt(s1, 2.25)]; for (const h of [0.5, 1.0]) bar([ro[0][0], y + h, ro[0][1]], [ro[1][0], y + h, ro[1][1]], mat.steel, L, 0.022);
+      // landings at both ends across both lanes
+      for (const [sa, sb] of [[s0, s0 + 0.45], [s1 - 0.45, s1]]) { const [cx, cz] = pAt((sa + sb) / 2, 1.6); const d = add(new T.BoxGeometry(sb - sa, 0.06, 1.26), mat.stair, cx, y + 0.03, cz, L); d.rotation.y = -ang; }
+      // flight from the level below (or the ground) up to this level, lanes alternate
+      const yb = k ? T0.levels[k - 1] : T0.gT + 0.15, lane = (k % 2) ? 1.275 : 1.925, up = k % 2 === 0;
+      const sa = up ? s0 + 0.45 : s1 - 0.45, sb = up ? s1 - 0.45 : s0 + 0.45; const p0 = pAt(sa, lane), p1 = pAt(sb, lane);
+      const dx = p1[0] - p0[0], dz = p1[1] - p0[1], dy = y - yb, len = Math.hypot(dx, dz, dy);
+      const fl = new T.Mesh(new T.BoxGeometry(len, 0.08, 0.6), mat.stair); fl.position.set((p0[0] + p1[0]) / 2, (y + yb) / 2, (p0[1] + p1[1]) / 2);
+      fl.rotation.order = 'YZX'; fl.rotation.y = -Math.atan2(dz, dx); fl.rotation.z = Math.atan2(dy, Math.hypot(dx, dz)); fl.castShadow = true; L.add(fl);
+      for (const off of [-0.32, 0.32]) { const q0 = pAt(sa, lane + off), q1 = pAt(sb, lane + off); bar([q0[0], yb + 1.0, q0[1]], [q1[0], y + 1.0, q1[1]], mat.stairRail, L, 0.022); } });
+    const [tx, tz] = pAt((s0 + s1) / 2, 3.0); tags.push({ p: [tx, top + 2.2, tz], t: 'Treppenturm', c: '', kol: true }); }
   for (const t of tags) { const el = document.createElement('div'); el.className = 'tag ' + t.c; el.textContent = t.t; t.el = el; $('tags').appendChild(el); }
   afterScaffold();
 }
