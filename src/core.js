@@ -123,11 +123,23 @@ function init3d() {
     for (const t of tags) { if (t.el.hidden) continue; const back = t.n && ((cam.position.x - t.p[0]) * t.n[0] + (cam.position.z - t.p[2]) * t.n[1]) < 0 && cam.position.y - t.p[1] < 25; v.set(...t.p).project(cam); const vis = !back && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; t.el.style.display = vis ? '' : 'none'; if (vis) { t.el.style.left = ((v.x + 1) / 2 * w) + 'px'; t.el.style.top = ((1 - v.y) / 2 * h) + 'px'; } } };
   requestAnimationFrame(loop);
 }
-let tween = null, spinning = false;
+let tween = null, spinning = false, STIL_INIT = false, STIL_DONE = false;
 const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
 const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
   steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
   chim: M(0x8a4b3c), stair: M(0xb9c0c7, { metalness: 0.4, roughness: 0.5 }), stairRail: M(0xffc400), endpost: M(0x5d666e, { metalness: 0.5, roughness: 0.45 }), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+// ---------- Darstellungsstil (Vorschläge 16.12.2026): ?stil=heute | luftbild | realistisch | modell ----------
+const STIL = (() => { try { const v = new URLSearchParams(location.search).get('stil'); return ['heute', 'luftbild', 'realistisch', 'modell'].includes(v) ? v : 'heute'; } catch (e) { return 'heute'; } })();
+const putzTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#efe9dd'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) { const v = 205 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v - 6},${v - 18},0.18)`; g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; return t; })();
+function stilAnwenden() {
+  if (STIL === 'realistisch') { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputEncoding = T.sRGBEncoding;
+    mat.wall = new T.MeshStandardMaterial({ map: putzTex, roughness: 0.95, side: T.DoubleSide }); mat.nb = new T.MeshStandardMaterial({ map: putzTex, color: 0xe6e1d8, roughness: 0.95, side: T.DoubleSide });
+    mat.steel = M(0xc3c9ce, { metalness: 0.75, roughness: 0.35 }); mat.endpost = mat.steel; mat.trunk = M(0x5a4030, { roughness: 1 }); mat.leaf = M(0x4c7a35, { roughness: 0.9 }); mat.leaf2 = M(0x3e6a2c, { roughness: 0.9 }); }
+  if (STIL === 'modell') { mat.wall = M(0xffffff, { side: T.DoubleSide, roughness: 1 }); mat.nb = M(0xf1f1ef, { side: T.DoubleSide, roughness: 1 }); mat.roof = M(0xd9dbdd, { side: T.DoubleSide, roughness: 1 }); mat.nbRoof = M(0xe8e8e6, { side: T.DoubleSide, roughness: 1 });
+    mat.steel = M(0x4a5056, { roughness: 0.6 }); mat.endpost = mat.steel; mat.trunk = M(0xcfd3cc); mat.leaf = M(0xc7d4bf, { transparent: true, opacity: 0.85 }); mat.leaf2 = mat.leaf; mat.chim = M(0xcfcfcf); }
+}
 const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(150,200,150,0.28)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(40,95,55,0.95)'; g.lineWidth = 2;
   for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
   const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
@@ -137,7 +149,7 @@ function bar(a, b, m, parent, r = 0.028) { const dx = b[0] - a[0], dy = b[1] - a
   o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx / L, dy / L, dz / L)); o.castShadow = true; parent.add(o); }
 const add = (geo, m, x, y, z, parent, cast = true) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
 function disposeTree(o) { if (!o) return; o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); o.parent && o.parent.remove(o); }
-function building(b, F, roofM, wallM, parent, over) {
+function building(b, F, roofM, wallM, parent, over, dop) {
   const edges = {}; const key = (p, q) => [p, q].map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).sort().join('|');
   const ext = [];
   const Z0 = F.Z0; const L = p => { const [X, Z] = F.loc(p[0], p[1]); return [X, Z, p[2] - Z0]; };
@@ -145,7 +157,9 @@ function building(b, F, roofM, wallM, parent, over) {
   for (const poly0 of roofs) { const poly = poly0.slice(0, poly0.length - (Math.hypot(poly0[0][0] - poly0[poly0.length - 1][0], poly0[0][1] - poly0[poly0.length - 1][1]) < 0.01 ? 1 : 0)).map(L); if (poly.length < 3) continue;
     let tris; try { tris = T.ShapeUtils.triangulateShape(poly.map(p => new T.Vector2(p[0], p[1])), []); } catch (e) { continue; }
     const pos = []; for (const t of tris) for (const k of t) { const p = poly[k]; pos.push(p[0], p[2], p[1]); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    if (dop) { const uvs = []; for (const t of tris) for (const k of t) { const w = poly0[k]; uvs.push((w[0] - dop.x0) / dop.n, (w[1] - dop.y0) / dop.n); } g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); }
+    g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
     const pl = GP.planeOf(poly.map(p => [p[0], p[1], p[2]])), p2 = poly.map(p => [p[0], p[1]]);
     for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q, pl, p2]); } }
   // roof overhang (not in LoD2): extend each outer roof edge outward along its own roof plane
@@ -159,10 +173,14 @@ function building(b, F, roofM, wallM, parent, over) {
       for (const [v, w] of [[p, P], [q, Q]]) { const kv = v[0].toFixed(1) + ',' + v[1].toFixed(1); (byV[kv] = byV[kv] || []).push([v, w, pl]); } }
     for (const kv in byV) { const a = byV[kv]; if (a.length !== 2) continue; const v = a[0][0], w1 = a[0][1], w2 = a[1][1]; const c = [w1[0] + w2[0] - v[0], w1[1] + w2[1] - v[1]]; const cy = Math.min(a[0][2](...c), a[1][2](...c));
       pos.push(v[0], v[2], v[1], w1[0], a[0][2](...w1), w1[1], c[0], cy, c[1], v[0], v[2], v[1], c[0], cy, c[1], w2[0], a[1][2](...w2), w2[1]); }
-    if (pos.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m); } }
+    if (pos.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      if (dop) { const uvs = []; for (let i = 0; i < pos.length; i += 3) { const [E, N] = F.world(pos[i], pos[i + 2]); uvs.push((E - dop.x0) / dop.n, (N - dop.y0) / dop.n); } g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); }
+      g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m); } }
   const pos = [], y0 = b.base - Z0 - 2; for (const k in edges) { if (edges[k].length > 1) continue; const [p, q] = edges[k][0];
     pos.push(p[0], y0, p[1], q[0], y0, q[1], q[0], q[2], q[1], p[0], y0, p[1], q[0], q[2], q[1], p[0], p[2], p[1]); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  { const uv = []; for (let i = 0; i < pos.length; i += 18) { const L2 = Math.hypot(pos[i + 3] - pos[i], pos[i + 5] - pos[i + 2]) / 3, h0 = pos[i + 1] / 3; uv.push(0, h0, L2, h0, L2, pos[i + 7] / 3, 0, h0, L2, pos[i + 7] / 3, 0, pos[i + 16] / 3); } g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); }
+  g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
 }
 function buildScene(raw, model) {
   disposeTree(root); root = new T.Group(); scene.add(root);
@@ -174,14 +192,20 @@ function buildScene(raw, model) {
     if (raw.dop) uv.setXY(i, (E - raw.dop.x0) / raw.dop.n, (N - raw.dop.y0) / raw.dop.n); }
   g.computeVertexNormals(); const gm = M(0x8db065); if (raw.dop) { const tx = new T.TextureLoader().load(raw.dop.url); tx.encoding = T.sRGBEncoding; gm.map = tx; gm.color.set(0xffffff); }
   const tm = new T.Mesh(g, gm); tm.receiveShadow = true; root.add(tm);
-  building(raw.target, F, mat.roof, mat.wall, root, model.over);
+  if (!STIL_DONE) { stilAnwenden(); STIL_DONE = true; }
+  let roofT = mat.roof, roofN = mat.nbRoof, dopR = null;
+  if (raw.dop && (STIL === 'luftbild' || STIL === 'realistisch')) { const tx = gm.map; roofT = new T.MeshStandardMaterial({ map: tx, roughness: 0.85, side: T.DoubleSide }); roofN = roofT; dopR = raw.dop; }
+  if (STIL === 'modell' && gm.map) { gm.color.set(0xf4f4f2); gm.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float lum = dot(diffuseColor.rgb, vec3(0.299,0.587,0.114)); diffuseColor.rgb = mix(vec3(lum), vec3(0.93), 0.55);'); }; }
+  building(raw.target, F, roofT, mat.wall, root, model.over, dopR);
   for (const d of model.dormers || []) { const w = d.x1 - d.x0, dd = d.z1 - d.z0, hb = d.top - d.base + 0.4;
     if (d.type === 'Gaube') { add(new T.BoxGeometry(w, hb, dd), mat.wall, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); add(new T.BoxGeometry(w + 0.3, 0.15, dd + 0.3), mat.roof, (d.x0 + d.x1) / 2, d.top + 0.07, (d.z0 + d.z1) / 2, root); }
     else add(new T.BoxGeometry(Math.min(w, 0.8), hb, Math.min(dd, 0.8)), mat.chim, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); }
-  for (const o of raw.others) building(o, F, mat.nbRoof, mat.nb, root);
+  for (const o of raw.others) building(o, F, roofN, mat.nb, root, null, dopR);
   for (const [E, N, h] of raw.trees) { const [X, Z] = F.loc(E, N); const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
     add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
-    for (const [dx, dy, dz, k, m] of [[0, 0.66, 0, 1, mat.leaf], [r * .35, 0.55, r * .3, .75, mat.leaf2], [-r * .3, 0.58, -r * .25, .7, mat.leaf2]]) add(new T.IcosahedronGeometry(r * k, 1), m, X + dx, y + h * dy, Z + dz, root); }
+    if (STIL === 'realistisch') { let sd = Math.abs(Math.sin(E * 12.9898 + N * 78.233)) * 1e4; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+      for (let k = 0; k < 9; k++) { const a = rnd() * 6.28, d = r * (0.2 + rnd() * 0.55), hy = 0.5 + rnd() * 0.42, rr = r * (0.45 + rnd() * 0.35); const o = add(new T.IcosahedronGeometry(rr, 2), rnd() < 0.5 ? mat.leaf : mat.leaf2, X + Math.cos(a) * d, y + h * hy, Z + Math.sin(a) * d, root); o.scale.y = 0.85; } }
+    else for (const [dx, dy, dz, k, m] of [[0, 0.66, 0, 1, mat.leaf], [r * .35, 0.55, r * .3, .75, mat.leaf2], [-r * .3, 0.58, -r * .25, .7, mat.leaf2]]) add(new T.IcosahedronGeometry(r * k, 1), m, X + dx, y + h * dy, Z + dz, root); }
   const span = Math.max(...model.fp.map(q => Math.hypot(q[0], q[1])));
   views = { iso: [[-span * 1.4 - 8, span + 10, span * 1.6 + 10], [0, 3, 0]], top: [[0, span * 3 + 16, span * 0.9 + 4], [0, 0, 0]] };
   cam.position.set(...views.iso[0]); ctl.target.set(...views.iso[1]);
