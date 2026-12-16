@@ -105,7 +105,7 @@ const GP = (() => {
     let best = null;
     const maxSh = kind === 'dach' ? 0.5 : 1.0;
     for (let k = 0; k <= Math.round(maxSh / 0.05); k++) { const sh = k * 0.05, m = layoutAt(raw, kind, sh);
-      const fs = m.firsts.filter(v => v !== null); const sc = fs.reduce((a, v) => a + (v - FIRST_TARGET) ** 2 + (v > 2.8 ? 4 : 0), 0) / (fs.length || 1) + sh * 0.2;
+      const fs = m.firsts.filter(v => v !== null); const sc = fs.reduce((a, v) => a + (v - FIRST_TARGET) ** 2 + (v > 2.8 ? 4 : 0) + (v > 2.6 ? 1 : 0), 0) / (fs.length || 1) + sh * 0.02;
       if (!best || sc < best.sc - 1e-9) best = { sc, m }; }
     return best.m;
   }
@@ -301,6 +301,7 @@ const GP = (() => {
       cnt(`Treppenturm außen 2,50 × 1,30 m (Höhe ${f2(h)} m)`, 1); cnt('Treppenlauf Alu 2,50 m', nL); cnt('Stellrahmen 2,00 × 0,65 m (Treppenturm)', 4 * Math.ceil(h / 2)); cnt('Fußspindel (Treppenturm)', 4); cnt('Treppengeländer', 2 * nL); cnt('Belag 0,65 m Podest (Treppenturm)', 2 * nL); cnt('Geländerholm 2,50 m (Treppenturm außen)', 2 * nL); }
     // flags
     if (raw.dist > 0.5) flags.push(['Adresspunkt neben dem Gebäude', `Der Adresspunkt liegt ${Math.round(raw.dist)} m neben dem Gebäude. Ich habe das nächste Gebäude genommen (${f2(T.h || 0)} m hoch). Bei Gewerbegrundstücken mit mehreren Gebäuden bitte prüfen, ob es das richtige ist.`]);
+    if (raw.korr) flags.push(['Nachbardach korrigiert', `${raw.korr} Nachbargebäude ${raw.korr > 1 ? 'standen' : 'stand'} im 3D-Modell deutlich höher als im gemessenen Oberflächenmodell. Dort ist ein flaches Dach auf gemessener Höhe gezeichnet.`]);
     if (raw.parts > 1) flags.push(['Mehrteiliges Gebäude', `Das Gebäude besteht im Modell aus ${raw.parts} Teilen. Eingerüstet ist der gemeinsame Außenumriss. Wo ein höherer Teil über einen niedrigeren hinausragt, ist innen nicht eingerüstet: vor Ort prüfen.`]);
     if (collisions) flags.push(['Hindernis im Gerüststreifen', `${collisions} Felder stoßen an ein Nebengebäude oder eine Gebäudeecke (violett). Dort braucht es eine Lösung vor Ort: Garagendach, Konsole oder Überbrückung.`]);
     if (shift > 0.001) flags.push(['Ebenen verschoben', `Damit die erste Lage möglichst bei rund 2,40 m über Gelände liegt, sitzt die oberste Lage ${f2(1 + shift)} m unter der Traufe (${kind === 'dach' ? 'Dachfanggerüst: höchstens 1,50 m' : 'Malergerüst: bis 2,00 m'}).`]);

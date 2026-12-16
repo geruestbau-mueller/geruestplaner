@@ -92,8 +92,17 @@ async function fetchRaw(address, log, picked) {
     if (!peak) continue; const Ex = x0 + (i + 0.5) * dgm.cell, Ny = y0 + n - (j + 0.5) * dgm.cell;
     if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
+  // LoD2-Dächer gegen das Oberflächenmodell prüfen: steht laut 3D-Modell ein Dach deutlich höher als die gemessene Oberfläche, ist das Modell falsch → flach auf gemessener Höhe
+  let korr = 0;
+  for (const b of others) { const zs = [];
+    for (const gr of b.grounds) { const xs = gr.map(p => p[0]), ys = gr.map(p => p[1]);
+      for (let Ex = Math.ceil(Math.min(...xs)) + 0.5; Ex < Math.max(...xs); Ex += 1) for (let Ny = Math.ceil(Math.min(...ys)) + 0.5; Ny < Math.max(...ys); Ny += 1) {
+        if (!inP(Ex, Ny, gr)) continue; const i = Math.floor((Ex - x0) / dom.cell), j = Math.floor((y0 + n - Ny) / dom.cell); if (i < 0 || j < 0 || i >= dom.w || j >= dom.h) continue; zs.push(dom.f[j * dom.w + i]); } }
+    if (zs.length < 4) continue; zs.sort((a, c) => a - c); const p90 = zs[Math.floor(zs.length * 0.9)];
+    const rmax = Math.max(...b.roofs.flat().map(p => p[2]));
+    if (rmax - p90 > 1.5 && p90 > b.base + 1.8) { b.roofs = b.grounds.map(gr => gr.map(p => [p[0], p[1], p90])); b.roofType = '1000'; b.h = p90 - b.base; b.korr = true; korr++; } }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, korr, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];
