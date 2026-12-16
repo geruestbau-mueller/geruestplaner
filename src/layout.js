@@ -172,7 +172,7 @@ const GP = (() => {
         const top = Math.max(...grp.map(g => g.res + g.r));
         const mean = grp.reduce((a, g) => a + g.res, 0) / grp.length;
         const k = fein ? 4 : 1, hc = D.cell / 2; // Zellen je m²
-        const type = grp.length >= 4 * k && mean >= 0.55 ? 'Gaube' : (grp.length <= 3 * k && h >= (fein ? 0.8 : 1.0) ? 'Aufbau' : null); if (!type) continue;
+        const type = grp.length >= 4 * k && mean >= 0.55 ? 'Gaube' : (grp.length <= 3 * k && grp.length >= (fein ? 2 : 1) && h >= (fein ? 0.8 : 1.0) ? 'Aufbau' : null); if (!type) continue;
         const d = { x0: Math.min(...xs) - hc, x1: Math.max(...xs) + hc, z0: Math.min(...zs) - hc, z1: Math.max(...zs) + hc, h, base, top, n: grp.length, type };
         d.flush = edges.filter(e => { const pts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]]; return pts.some(([X, Z]) => { const t = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1]; return t > 0 && t < e.L && Math.abs(o) < 0.9; }); }).map(e => e.i);
         dormers.push(d); }
