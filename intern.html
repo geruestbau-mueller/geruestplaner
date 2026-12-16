@@ -275,7 +275,7 @@ const GP = (() => {
     }
     const pAt = (e, s, off) => [e.a[0] + e.u[0] * s + e.n[0] * off, e.a[1] + e.u[1] * s + e.n[1] * off];
     const counts = {}; const cnt = (k, n = 1) => { counts[k] = (counts[k] || 0) + n; };
-    const runs = []; const flags = []; let collisions = 0, longSp = 0, maxSp = 0, ausgl = 0, gmin0 = 1e9, gmax0 = -1e9;
+    const runs = []; const flags = []; let versatz = 0, collisions = 0, longSp = 0, maxSp = 0, ausgl = 0, gmin0 = 1e9, gmax0 = -1e9;
     const blockedBy = (X, Z) => others.some(o => inPoly(X, Z, o)) || fpIn(X, Z);
     const longest = edges.reduce((a, e) => (e.L > a.L ? e : a), edges[0]);
     for (const e of edges) {
@@ -296,7 +296,10 @@ const GP = (() => {
         const limit = gable ? rmin - 0.2 : rmin - 0.5; // gable: inner Stiele stay 0.20 m below the roof line at both ends of the field
         const lim2 = Math.max(limit, dormerLimit(e, a0, a1));
         const gref = RULE === 'avg' ? (gmin + gmax) / 2 : RULE === 'min' ? gmin : gmax;
-        const ds = GRID.filter(L => L >= gref + FIRST_MIN && L >= gmax + 0.5 && L <= lim2 + 0.01);
+        let ds = GRID.filter(L => L >= gref + FIRST_MIN && L >= gmax + 0.5 && L <= lim2 + 0.01);
+        if (!ds.length) { // Hang: Raster passt hier nicht (Gelände nahe an der Traufe) → Lage um 0,50/1,00/1,50 m versetzt, auf Ausgleichsrahmen
+          const lo = Math.max(gref + FIRST_MIN, gmax + 0.5);
+          for (const o of [0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) { const alt = GRID.map(G => +(G + o).toFixed(3)).filter(L => L >= lo && L <= lim2 + 0.01); if (alt.length) { ds = alt; versatz++; break; } } }
         stats.push(ds.length ? [Math.min(...ds) - gmin, Math.min(...ds) - gmax] : null);
         firsts.push(ds.length ? Math.min(...ds) - gref : null);
         if (ds.length && Math.min(...ds) - gmin > 2.8) highFirst++;
@@ -386,6 +389,7 @@ const GP = (() => {
     }
     if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
       flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
+    if (versatz) flags.push(['Höhenversatz', `${versatz} Felder liegen am Hang so hoch, dass die durchgehende Ebenenteilung dort keine Lage zulässt. Dort ist die Lage um 0,50 bis 1,50 m versetzt (Ausgleichsrahmen), mit Stirnseitenschutz am Übergang. Vor Ort prüfen, ob ein Übergang mit Treppe oder Leiter nötig ist.`]);
     if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem tiefsten Geländepunkt, weil das Gelände innerhalb des Feldes stark fällt (Treppe, Mauer, Böschung). Dort vor Ort eine Zwischenlage auf Ausgleichsrahmen festlegen.`]);
     if (kind === 'dach' && !flat) { const gap = 0.95 - OV.eave;
       flags.push([raw.over ? 'Dachüberstand' : 'Dachüberstand angenommen', `${raw.over ? 'Dachüberstand vom Bauleiter eingegeben: ' + f2(OV.eave) + ' m.' : 'Der Dachüberstand steht nicht in den Gebäudedaten. Angenommen sind ' + f2(OV.eave) + ' m.'} Von der Traufkante bis zur Schutzwand bleiben ${f2(gap)} m, ${gap >= MIN_GAP ? 'Mindestabstand ' + f2(MIN_GAP) + ' m eingehalten' : 'weniger als die geforderten ' + f2(MIN_GAP) + ' m: außen Konsolen 0,36 m an der obersten Lage (in der Materialliste)'}. Überstand vor Ort messen.`]); }
