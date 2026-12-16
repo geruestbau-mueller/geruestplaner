@@ -226,13 +226,14 @@ const GP = (() => {
     // ---- roof superstructures from the laser surface model (DOM 1 m): dormers, chimneys
     const dormers = [];
     if (raw.dom) {
-      const D = raw.dom, cells = [], idx = {};
-      const greenAt = typeof raw.greenAt === 'function' ? raw.greenAt : (raw.green ? (i, j) => raw.green[j * D.w + i] : null);
+      const fein = raw.ndom && raw.ndom.cell < 0.75; // nDOM 0,5 m (Höhe über Gelände) statt DOM 1 m, wenn vorhanden
+      const D = fein ? raw.ndom : raw.dom, cells = [], idx = {}, gAbs = sampler(raw.dgm);
+      const greenAt = typeof raw.greenAt === 'function' ? raw.greenAt : (raw.green && !fein ? (i, j) => raw.green[j * D.w + i] : null);
       const edgeDist = (X, Z) => Math.min(...edges.map(e => { const t = Math.max(0, Math.min(e.L, (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1])); return Math.hypot(X - (e.a[0] + e.u[0] * t), Z - (e.a[1] + e.u[1] * t)); }));
       for (let j = 0; j < D.h; j++) for (let i = 0; i < D.w; i++) {
         const E = D.x0 + (i + 0.5) * D.cell, N = D.y1 - (j + 0.5) * D.cell; const [X, Z] = F.loc(E, N);
         if (!fpIn(X, Z) || edgeDist(X, Z) < 0.6) continue; const r = roofAt(X, Z); if (r === null) continue;
-        const res = D.f[j * D.w + i] - Z0 - r; if (res < 0.45 || res > 6) continue;
+        const v = D.f[j * D.w + i]; if (!(v > -50 && v < 200)) continue; const res = (fein ? gAbs(E, N) + v : v) - Z0 - r; if (res < 0.45 || res > 6) continue;
         if (greenAt) { const g = typeof raw.greenAt === 'function' ? greenAt(E, N) : greenAt(i, j); if (g !== null && g > 0.06) continue; }
         idx[i + ',' + j] = cells.length; cells.push({ i, j, X, Z, res, r });
       }
@@ -242,8 +243,9 @@ const GP = (() => {
         const xs = grp.map(g => g.X), zs = grp.map(g => g.Z), h = Math.max(...grp.map(g => g.res)), base = Math.min(...grp.map(g => g.r));
         const top = Math.max(...grp.map(g => g.res + g.r));
         const mean = grp.reduce((a, g) => a + g.res, 0) / grp.length;
-        const type = grp.length >= 4 && mean >= 0.55 ? 'Gaube' : (grp.length <= 3 && h >= 1.0 ? 'Aufbau' : null); if (!type) continue;
-        const d = { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 0.5, z0: Math.min(...zs) - 0.5, z1: Math.max(...zs) + 0.5, h, base, top, n: grp.length, type };
+        const k = fein ? 4 : 1, hc = D.cell / 2; // Zellen je m²
+        const type = grp.length >= 4 * k && mean >= 0.55 ? 'Gaube' : (grp.length <= 3 * k && h >= (fein ? 0.8 : 1.0) ? 'Aufbau' : null); if (!type) continue;
+        const d = { x0: Math.min(...xs) - hc, x1: Math.max(...xs) + hc, z0: Math.min(...zs) - hc, z1: Math.max(...zs) + hc, h, base, top, n: grp.length, type };
         d.flush = edges.filter(e => { const pts = [[d.x0, d.z0], [d.x1, d.z0], [d.x0, d.z1], [d.x1, d.z1]]; return pts.some(([X, Z]) => { const t = (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1], o = (X - e.a[0]) * e.n[0] + (Z - e.a[1]) * e.n[1]; return t > 0 && t < e.L && Math.abs(o) < 0.9; }); }).map(e => e.i);
         dormers.push(d); }
     }
@@ -392,7 +394,7 @@ const GP = (() => {
       flags.push(['Dachfanggerüst', pitch > 20 ? `Dachneigung rund ${Math.round(pitch)}°, also über 20°: Schutzwand an der Traufe ist Pflicht. Oberste Lage 1,00 m unter der Traufe.` : `Dachneigung rund ${Math.round(pitch)}°: unter 20° genügt Seitenschutz, die Schutzwand ist hier trotzdem eingezeichnet.`]);
     }
     if (dormers.length) { const g = dormers.filter(d => d.type === 'Gaube'), s = dormers.filter(d => d.type !== 'Gaube'), fl = g.filter(d => d.flush.length);
-      flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (1-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
+      flags.push(['Aufbauten aus den Laserdaten', `Im Oberflächenmodell (${raw.ndom ? '0,5' : '1'}-m-Raster) stehen auf dem Dach ${g.length ? g.length + ' Gaube' + (g.length > 1 ? 'n' : '') : ''}${g.length && s.length ? ' und ' : ''}${s.length ? s.length + ' kleinere' + (s.length > 1 ? ' Aufbauten' : 'r Aufbau') + ' (Schornstein, Gaube oder Antenne)' : ''}. Lage und Größe rund ±0,5 m.${fl.length ? ` ${fl.length} davon ${fl.length > 1 ? 'stehen' : 'steht'} bündig an der Fassade (Zwerchgaube): Gerüst dort bis unter die Gaubentraufe geführt.` : ''}`]); }
     if (versatz) flags.push(['Höhenversatz', `${versatz} Felder liegen am Hang so hoch, dass die durchgehende Ebenenteilung dort keine Lage zulässt. Dort ist die Lage um 0,50 bis 1,50 m versetzt (Ausgleichsrahmen), mit Stirnseitenschutz am Übergang. Vor Ort prüfen, ob ein Übergang mit Treppe oder Leiter nötig ist.`]);
     if (highFirst) flags.push(['Erste Lage hoch', `${highFirst} Felder haben die erste Lage mehr als 2,80 m über dem tiefsten Geländepunkt, weil das Gelände innerhalb des Feldes stark fällt (Treppe, Mauer, Böschung). Dort vor Ort eine Zwischenlage auf Ausgleichsrahmen festlegen.`]);
     if (kind === 'dach' && !flat) { const gap = 0.95 - OV.eave;
@@ -484,7 +486,8 @@ async function fetchRaw(address, log, picked) {
   const xs = target.ground.map(p => p[0]), ys = target.ground.map(p => p[1]);
   const half = Math.min(45, Math.max(28, (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 2 + 22));
   const x0 = Math.floor(target.cx - half), y0 = Math.floor(target.cy - half), n = Math.ceil(half * 2);
-  const [dgm, dom] = await Promise.all([wcs('wcs_nw_dgm', 'nw_dgm', x0, y0, n), wcs('wcs_nw_dom', 'nw_dom', x0, y0, n)]);
+  const xs0 = target.ground.map(p => p[0]), ys0 = target.ground.map(p => p[1]), nx0 = Math.floor(Math.min(...xs0)) - 3, ny0 = Math.floor(Math.min(...ys0)) - 3, nn = Math.ceil(Math.max(Math.max(...xs0) - nx0, Math.max(...ys0) - ny0)) + 3;
+  const [dgm, dom, ndom] = await Promise.all([wcs('wcs_nw_dgm', 'nw_dgm', x0, y0, n), wcs('wcs_nw_dom', 'nw_dom', x0, y0, n), wcs('wcs_nw_ndom', 'nw_ndom', nx0, ny0, nn).catch(() => null)]); // nDOM 0,5 m (Höhe über Gelände) nur über dem Haus
   step('Gelände und Oberfläche', `${n} × ${n} m`);
   let dop = null;
   try { const u = `https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&CRS=EPSG:25832&BBOX=${x0},${y0},${x0 + n},${y0 + n}&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg`;
@@ -513,7 +516,7 @@ async function fetchRaw(address, log, picked) {
     const rmax = Math.max(...b.roofs.flat().map(p => p[2]));
     if (rmax - p90 > 1.5 && p90 > b.base + 1.8) { b.roofs = b.grounds.map(gr => gr.map(p => [p[0], p[1], med])); b.roofType = '1000'; b.h = med - b.base; b.korr = true; korr++; } }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, korr, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, korr, ndom, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];

@@ -73,7 +73,8 @@ async function fetchRaw(address, log, picked) {
   const xs = target.ground.map(p => p[0]), ys = target.ground.map(p => p[1]);
   const half = Math.min(45, Math.max(28, (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 2 + 22));
   const x0 = Math.floor(target.cx - half), y0 = Math.floor(target.cy - half), n = Math.ceil(half * 2);
-  const [dgm, dom] = await Promise.all([wcs('wcs_nw_dgm', 'nw_dgm', x0, y0, n), wcs('wcs_nw_dom', 'nw_dom', x0, y0, n)]);
+  const xs0 = target.ground.map(p => p[0]), ys0 = target.ground.map(p => p[1]), nx0 = Math.floor(Math.min(...xs0)) - 3, ny0 = Math.floor(Math.min(...ys0)) - 3, nn = Math.ceil(Math.max(Math.max(...xs0) - nx0, Math.max(...ys0) - ny0)) + 3;
+  const [dgm, dom, ndom] = await Promise.all([wcs('wcs_nw_dgm', 'nw_dgm', x0, y0, n), wcs('wcs_nw_dom', 'nw_dom', x0, y0, n), wcs('wcs_nw_ndom', 'nw_ndom', nx0, ny0, nn).catch(() => null)]); // nDOM 0,5 m (Höhe über Gelände) nur über dem Haus
   step('Gelände und Oberfläche', `${n} × ${n} m`);
   let dop = null;
   try { const u = `https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&CRS=EPSG:25832&BBOX=${x0},${y0},${x0 + n},${y0 + n}&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg`;
@@ -102,7 +103,7 @@ async function fetchRaw(address, log, picked) {
     const rmax = Math.max(...b.roofs.flat().map(p => p[2]));
     if (rmax - p90 > 1.5 && p90 > b.base + 1.8) { b.roofs = b.grounds.map(gr => gr.map(p => [p[0], p[1], med])); b.roofType = '1000'; b.h = med - b.base; b.korr = true; korr++; } }
   const total = (performance.now() - t0) / 1000;
-  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, korr, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+  return { address, display: g[0].display_name, lat: +hit.lat, lon: +hit.lon, point: [E, N], target, others, dgm, dom, dop, greenAt: green, trees, dist, korr, ndom, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
 }
 // ---------- 3D ----------
 const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];
