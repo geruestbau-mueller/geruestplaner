@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerüstplaner – Gerüstbau Müller</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#16181b;--mut:#5b6168;--line:#d9dce0;--red:#c8102e;--warn:#8a3ffc;--bg:#fff}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;font:15px/1.5 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:14px max(3vw,16px);background:#16181b;color:#fff}
+header .brand{font-weight:800;font-size:18px;font-stretch:112%}header .brand span{color:#ff5c6f}
+form{display:flex;gap:8px;flex:1;min-width:280px;max-width:760px}.ac{position:relative;flex:1;display:flex}.ac input{width:100%}#sug{position:absolute;z-index:50;top:calc(100% + 4px);left:0;right:0;margin:0;padding:4px;list-style:none;background:#fff;color:#16181b;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}#sug li{display:flex;flex-direction:column;padding:8px 10px;border-radius:6px;cursor:pointer;line-height:1.3}#sug li span{font-size:13px;color:#5b6168}#sug li[aria-selected=true],#sug li:hover{background:#f1e4e6}
+input{flex:1;font:16px Archivo,sans-serif;padding:11px 14px;border-radius:8px;border:0;min-height:44px}
+button{font:600 14px Archivo,sans-serif;border-radius:8px;border:1px solid #3a3f45;background:transparent;color:#d9dde1;min-height:40px;padding:0 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #ffd23f;outline-offset:2px}
+#go{background:var(--red);border-color:var(--red);color:#fff;padding:0 20px;font-size:15px}
+#go:disabled{opacity:.6}
+#stage{position:relative;height:clamp(440px,68vh,820px);background:linear-gradient(#cfdde8,#f2f0ea);overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);padding:20px}
+#empty b{display:block;color:var(--ink);font-size:22px;margin-bottom:6px;font-stretch:112%}
+.bar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:min(1040px,calc(100% - 24px));background:#16181b;border-radius:10px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.bar button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.bar label{display:flex;align-items:center;gap:8px;color:#d9dde1;font-size:14px;padding:0 6px}.bar input[type=range]{width:120px;accent-color:var(--red);min-height:0;padding:0}
+.sep{width:1px;height:28px;background:#3a3f45}
+.chips{position:absolute;top:12px;right:12px;left:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;pointer-events:none}
+.chips span{background:rgba(255,255,255,.94);border-radius:999px;padding:5px 12px;font-size:14px;color:var(--mut)}.chips b{color:var(--ink)}
+.tag{position:absolute;transform:translate(-50%,-100%);pointer-events:none;font:700 13px Archivo,sans-serif;white-space:nowrap;padding:3px 8px;border-radius:4px;background:#fff;color:#16181b;border:1px solid #16181b}
+.tag.warn{background:var(--warn);color:#fff;border:0}
+#status{position:absolute;left:12px;top:12px;background:rgba(22,24,27,.92);color:#fff;border-radius:10px;padding:12px 14px;font-size:14px;min-width:260px;max-width:min(360px,calc(100% - 24px))}
+#status div{display:flex;justify-content:space-between;gap:16px}#status .ok{color:#7ee2a8}#status .err{color:#ff8a98}
+main{padding:24px max(3vw,16px) 40px;max-width:1300px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:28px}
+h2{font-size:22px;margin:0 0 12px;font-stretch:112%}
+table{border-collapse:collapse;width:100%;font-size:14px}td{padding:6px 8px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-weight:700}
+ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);font-weight:700}
+.note{color:var(--mut);font-size:13px}
+</style></head><body>
+<header><div class="brand">Gerüstbau Müller <span>Gerüstplaner</span></div>
+<form id="f"><div class="ac"><input id="addr" placeholder="Adresse in NRW, z. B. Schloßfeldweg 53, 51429 Bergisch Gladbach" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug"><ul id="sug" role="listbox" hidden></ul></div><button id="go">Planen</button></form>
+<div style="font-size:12px;color:#9aa1a8">Testversion · Entwurf, nicht freigegeben</div></header>
+<section id="stage"><div id="empty"><div><b>Adresse eingeben und „Planen“ drücken</b>Das Gebäude kommt aus dem 3D-Gebäudemodell NRW, das Gelände aus dem Geländemodell, das Luftbild vom Geoportal. Dauer etwa 2 bis 4 Sekunden.</div></div>
+<div class="chips" id="chips"></div><div id="tags"></div><div id="status" hidden></div>
+<div class="bar" id="bar" hidden>
+<button id="kMaler" aria-pressed="true">Malergerüst</button><button id="kDach" aria-pressed="false">Dachgerüst</button><span class="sep"></span>
+<button id="mKunde" aria-pressed="true">Kunde</button><button id="mKol" aria-pressed="false">Kolonne</button><span class="sep"></span>
+<label for="lift">Aufbau <input id="lift" type="range" min="0" max="4" value="4"></label><button id="play">Abspielen</button><span class="sep"></span>
+<button id="spin" aria-pressed="false">Rundflug</button><button data-cam="iso">Übersicht</button><button data-cam="top">Draufsicht</button>
+</div></section>
+<main>
+<section><h2>Das muss geklärt werden</h2><ol id="flags"><li class="note">Noch keine Adresse geplant.</li></ol></section>
+<section><h2 id="matTitle">Materialliste</h2><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt, allgemeine Bauteilnamen (Rux Super 65), noch nicht auf Artikelnummern abgebildet.</p></section>
+<section><h2>Regeln dieser Testversion</h2><ol class="note">
+<li>Wandabstand 0,30 m, Breite 0,65 m, Regelfeld 2,50 m, ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m je Seite. Längere Seiten laufen an den Ecken durch.</li>
+<li>Eine gemeinsame Ebenenteilung im 2-m-Raster für das ganze Haus, oberste Lage 1,00 m unter der Haupttraufe. Unterste Lage spätestens 2,00 m über Gelände. Giebel treppen unter der Dachlinie ab.</li>
+<li>Hang: unten Rahmen 2,00 m oder Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0 bis 0,60 m.</li>
+<li>Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz 1,00 m über die Dachlinie am Ortgang.</li>
+<li>Nur NRW. Datenquellen: Adresse OpenStreetMap, Gebäude, Gelände, Oberfläche und Luftbild Geobasis NRW (Datenlizenz Deutschland Zero 2.0).</li></ol></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+__LAYOUT__
+</script>
+<script>
+__APP__
+</script>
+</body></html>

@@ -1,0 +1,195 @@
+const T = THREE, $ = id => document.getElementById(id), f2 = GP.f2;
+// ---------- data pipeline ----------
+function utm32(lat, lon) {
+  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const phi = lat * Math.PI / 180, lam = lon * Math.PI / 180, lam0 = 9 * Math.PI / 180;
+  const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), Tt = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2, A = Math.cos(phi) * (lam - lam0);
+  const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi) + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  return [500000 + k0 * N * (A + (1 - Tt + C) * A ** 3 / 6 + (5 - 18 * Tt + Tt * Tt + 72 * C - 58 * ep2) * A ** 5 / 120),
+    k0 * (M + N * Math.tan(phi) * (A * A / 2 + (5 - Tt + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * Tt + Tt * Tt + 600 * C - 330 * ep2) * A ** 6 / 720))];
+}
+function lzw(src) {
+  const out = []; let dict, next, width, bit = 0;
+  const reset = () => { dict = []; for (let i = 0; i < 256; i++) dict[i] = [i]; dict[256] = []; dict[257] = []; next = 258; width = 9; };
+  const read = () => { let v = 0; for (let i = 0; i < width; i++) { v = (v << 1) | ((src[bit >> 3] >> (7 - (bit & 7))) & 1); bit++; } return v; };
+  reset(); let prev = null;
+  while (bit + width <= src.length * 8) { const c = read(); if (c === 257) break; if (c === 256) { reset(); prev = null; continue; }
+    let e; if (c < next && dict[c]) e = dict[c]; else if (c === next && prev) e = prev.concat([prev[0]]); else break;
+    for (const b of e) out.push(b); if (prev) { dict[next++] = prev.concat([e[0]]); if (next + 1 >= (1 << width) && width < 12) width++; } prev = e; }
+  return new Uint8Array(out);
+}
+async function wcs(svc, cov, x0, y0, n) {
+  const u = `https://www.wcs.nrw.de/geobasis/${svc}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${cov}&FORMAT=image/tiff&SUBSET=x(${x0},${x0 + n})&SUBSET=y(${y0},${y0 + n})`;
+  const buf = await (await fetch(u)).arrayBuffer(); const dv = new DataView(buf);
+  const ifd = dv.getUint32(4, true), cnt = dv.getUint16(ifd, true), Tg = {};
+  for (let i = 0; i < cnt; i++) { const e = ifd + 2 + i * 12, t = dv.getUint16(e, true), ty = dv.getUint16(e + 2, true), c = dv.getUint32(e + 4, true), sz = ty === 3 ? 2 : 4;
+    const off = c * sz > 4 ? dv.getUint32(e + 8, true) : e + 8; const v = []; for (let k = 0; k < c && k < 256; k++) v.push(ty === 3 ? dv.getUint16(off + 2 * k, true) : dv.getUint32(off + 4 * k, true)); Tg[t] = v; }
+  const parts = []; for (let s = 0; s < Tg[273].length; s++) { let b = new Uint8Array(buf, Tg[273][s], Tg[279][s]); if (Tg[259][0] === 5) b = lzw(b); parts.push(b); }
+  const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  const w = Tg[256][0], h = Tg[257][0];
+  return { x0, y1: y0 + n, cell: n / w, w, h, f: new Float32Array(all.buffer.slice(0, w * h * 4)) };
+}
+const posList = el => { const a = el.textContent.trim().split(/\s+/).map(Number), p = []; for (let i = 0; i < a.length; i += 3) p.push([a[i], a[i + 1], a[i + 2]]); return p; };
+const tileCache = {};
+async function loadTile(name) {
+  if (tileCache[name]) return tileCache[name];
+  const r = await fetch(`https://www.opengeodata.nrw.de/produkte/geobasis/3dg/lod2_gml/lod2_gml/${name}`);
+  if (!r.ok) throw new Error('Kachel ' + name + ' nicht verfügbar (' + r.status + ')');
+  const txt = await r.text(); const doc = new DOMParser().parseFromString(txt, 'application/xml'); const out = [];
+  for (const b of doc.getElementsByTagNameNS('*', 'Building')) {
+    if (b.parentNode.localName === 'consistsOfBuildingPart') continue;
+    const grounds = [...b.getElementsByTagNameNS('*', 'GroundSurface')].map(g => [...g.getElementsByTagNameNS('*', 'posList')].map(posList)).flat();
+    if (!grounds.length) continue;
+    const roofs = [...b.getElementsByTagNameNS('*', 'RoofSurface')].map(g => [...g.getElementsByTagNameNS('*', 'posList')].map(posList)).flat();
+    const mh = b.getElementsByTagNameNS('*', 'measuredHeight')[0];
+    let akt = null; for (const s of b.getElementsByTagNameNS('*', 'stringAttribute')) if (s.getAttribute('name') === 'Grundrissaktualitaet') akt = s.textContent.trim();
+    const areaOf = g => { let A = 0; for (let i = 0; i < g.length - 1; i++) A += g[i][0] * g[i + 1][1] - g[i + 1][0] * g[i][1]; return Math.abs(A / 2); };
+    const main = grounds.reduce((a, g) => (areaOf(g) > areaOf(a) ? g : a));
+    const cx = main.reduce((s, p) => s + p[0], 0) / main.length, cy = main.reduce((s, p) => s + p[1], 0) / main.length;
+    const rts = {}; for (const r of b.getElementsByTagNameNS('*', 'roofType')) { const v = r.textContent.trim(); rts[v] = (rts[v] || 0) + 1; }
+    const roofType = Object.keys(rts).sort((a, c) => rts[c] - rts[a])[0] || null;
+    out.push({ roofType, ground: main, grounds, roofs, h: mh ? +mh.textContent : null, base: Math.min(...grounds.flat().map(p => p[2])), cx, cy, parts: grounds.length, akt });
+  }
+  return (tileCache[name] = { bytes: txt.length, buildings: out });
+}
+const PHOTON = q => `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lang=de&limit=7&lat=50.94&lon=7.1&bbox=5.85,50.32,9.47,52.54&layer=house&layer=street`;
+const adrText = p => [[p.street || p.name, p.housenumber].filter(Boolean).join(' '), [p.postcode, p.city || p.district].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+async function fetchRaw(address, log, picked) {
+  const t0 = performance.now(); let tA = t0; const step = (k, extra = '') => { const x = performance.now(); log(k, Math.round(x - tA), extra); tA = x; };
+  let hit = picked;
+  if (!hit) { const j = await (await fetch(PHOTON(address))).json(); const f = (j.features || []).filter(f => f.properties.state === 'Nordrhein-Westfalen')[0] || (j.features || [])[0];
+    if (!f) throw new Error('Adresse nicht gefunden.'); hit = { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], hn: f.properties.housenumber, text: adrText(f.properties) }; }
+  const [E, N] = utm32(+hit.lat, +hit.lon);
+  if (E < 278000 || E > 536000 || N < 5560000 || N > 5828000) throw new Error('Adresse liegt außerhalb von NRW, dafür gibt es diese Daten nicht.');
+  step('Adresse gefunden', (hit.text || '') + (hit.hn ? '' : ' · ohne Hausnummer'));
+  const g = [{ display_name: hit.text || address }];
+  const tile = `LoD2_32_${Math.floor(E / 1000)}_${Math.floor(N / 1000)}_1_NW.gml`;
+  const tl = await loadTile(tile); step('Gebäudemodell geladen', (tl.bytes / 1e6).toFixed(0) + ' MB');
+  const inP = (x, y, poly) => GP.inPoly(x, y, poly.map(p => [p[0], p[1]]));
+  let target = tl.buildings.find(b => b.grounds.some(gr => inP(E, N, gr))), dist = 0;
+  if (!target) { let best = null; for (const b of tl.buildings) { const d = Math.hypot(b.cx - E, b.cy - N); if (d < 40 && (!best || d < best.d)) best = { b, d }; } if (!best) throw new Error('Am Adresspunkt steht laut Gebäudemodell kein Gebäude.'); target = best.b; dist = best.d; }
+  const others = tl.buildings.filter(b => b !== target && Math.hypot(b.cx - target.cx, b.cy - target.cy) < 55);
+  step('Gebäude gefunden', `${target.parts > 1 ? target.parts + ' Teile, ' : ''}${f2(target.h || 0)} m hoch`);
+  const xs = target.ground.map(p => p[0]), ys = target.ground.map(p => p[1]);
+  const half = Math.min(45, Math.max(28, (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 2 + 22));
+  const x0 = Math.floor(target.cx - half), y0 = Math.floor(target.cy - half), n = Math.ceil(half * 2);
+  const [dgm, dom] = await Promise.all([wcs('wcs_nw_dgm', 'nw_dgm', x0, y0, n), wcs('wcs_nw_dom', 'nw_dom', x0, y0, n)]);
+  step('Gelände und Oberfläche', `${n} × ${n} m`);
+  let dop = null;
+  try { const u = `https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&CRS=EPSG:25832&BBOX=${x0},${y0},${x0 + n},${y0 + n}&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg`;
+    const blob = await (await fetch(u)).blob(); dop = { url: URL.createObjectURL(blob), x0, y0, n }; step('Luftbild geladen'); } catch (e) { step('Luftbild fehlt'); }
+  // trees: surface higher than 3.5 m above terrain, outside buildings, local maxima
+  const blds = [target, ...tl.buildings.filter(b => Math.abs(b.cx - target.cx) < half + 20 && Math.abs(b.cy - target.cy) < half + 20)];
+  const W = dgm.w, H = dgm.h, cand = [];
+  for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) { const h = dom.f[j * W + i] - dgm.f[j * W + i]; if (h < 3.5) continue;
+    let peak = true; for (let dj = -2; dj <= 2 && peak; dj++) for (let di = -2; di <= 2; di++) { if ((dom.f[(j + dj) * W + i + di] - dgm.f[(j + dj) * W + i + di]) > h) { peak = false; break; } }
+    if (!peak) continue; const Ex = x0 + (i + 0.5) * dgm.cell, Ny = y0 + n - (j + 0.5) * dgm.cell;
+    if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; cand.push([Ex, Ny, h]); }
+  cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
+  const total = (performance.now() - t0) / 1000;
+  return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
+}
+// ---------- 3D ----------
+const stage = $('stage'); let renderer, scene, cam, ctl, root = null, scafRoot = null, tags = [], lifts = [], kol = null, levelsAll = [];
+function init3d() {
+  renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; stage.prepend(renderer.domElement);
+  scene = new T.Scene(); scene.fog = new T.Fog(0xe9edf0, 90, 200);
+  cam = new T.PerspectiveCamera(38, 1, 0.1, 500); ctl = new T.OrbitControls(cam, renderer.domElement); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.495; ctl.minDistance = 6; ctl.maxDistance = 140;
+  scene.add(new T.HemisphereLight(0xffffff, 0x8a8f7a, 0.8)); const sun = new T.DirectionalLight(0xfff4e0, 0.8); sun.position.set(-25, 45, 30); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 150 }); sun.shadow.bias = -0.0006; scene.add(sun, sun.target);
+  const size = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  new ResizeObserver(size).observe(stage); size();
+  const v = new T.Vector3();
+  const loop = now => { requestAnimationFrame(loop);
+    if (tween) { const k = Math.min(1, (now - tween.st) / tween.dur), e = k < .5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2; cam.position.lerpVectors(tween.p0, tween.p1, e); ctl.target.lerpVectors(tween.t0, tween.t1, e); if (k >= 1) tween = null; }
+    ctl.autoRotate = spinning; ctl.autoRotateSpeed = 1.6; ctl.update(); renderer.render(scene, cam);
+    const w = stage.clientWidth, h = stage.clientHeight;
+    for (const t of tags) { if (t.el.hidden) continue; v.set(...t.p).project(cam); const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; t.el.style.display = vis ? '' : 'none'; if (vis) { t.el.style.left = ((v.x + 1) / 2 * w) + 'px'; t.el.style.top = ((1 - v.y) / 2 * h) + 'px'; } } };
+  requestAnimationFrame(loop);
+}
+let tween = null, spinning = false;
+const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
+const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
+  steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
+  trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.strokeStyle = 'rgba(28,40,32,0.95)'; g.lineWidth = 2;
+  for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
+  const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: 0.05, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
+const netGeo = (w, h) => { const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return g; };
+const tube = (len, r) => new T.CylinderGeometry(r, r, len, 8);
+function bar(a, b, m, parent, r = 0.028) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz); if (L < 0.01) return; const o = new T.Mesh(tube(L, r), m);
+  o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx / L, dy / L, dz / L)); o.castShadow = true; parent.add(o); }
+const add = (geo, m, x, y, z, parent, cast = true) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
+function disposeTree(o) { if (!o) return; o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); o.parent && o.parent.remove(o); }
+function building(b, F, roofM, wallM, parent) {
+  const edges = {}; const key = (p, q) => [p, q].map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).sort().join('|');
+  const Z0 = F.Z0; const L = p => { const [X, Z] = F.loc(p[0], p[1]); return [X, Z, p[2] - Z0]; };
+  const roofs = b.roofs.length ? b.roofs : b.grounds.map(g => g.map(p => [p[0], p[1], p[2] + (b.h || 3)]));
+  for (const poly0 of roofs) { const poly = poly0.slice(0, poly0.length - (Math.hypot(poly0[0][0] - poly0[poly0.length - 1][0], poly0[0][1] - poly0[poly0.length - 1][1]) < 0.01 ? 1 : 0)).map(L); if (poly.length < 3) continue;
+    let tris; try { tris = T.ShapeUtils.triangulateShape(poly.map(p => new T.Vector2(p[0], p[1])), []); } catch (e) { continue; }
+    const pos = []; for (const t of tris) for (const k of t) { const p = poly[k]; pos.push(p[0], p[2], p[1]); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, roofM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; const k = key(p, q); (edges[k] = edges[k] || []).push([p, q]); } }
+  const pos = [], y0 = b.base - Z0 - 2; for (const k in edges) { if (edges[k].length > 1) continue; const [p, q] = edges[k][0];
+    pos.push(p[0], y0, p[1], q[0], y0, q[1], q[0], q[2], q[1], p[0], y0, p[1], q[0], q[2], q[1], p[0], p[2], p[1]); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, wallM); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+}
+function buildScene(raw, model) {
+  disposeTree(root); root = new T.Group(); scene.add(root);
+  const F = model.F, gS = GP.sampler(raw.dgm);
+  // terrain with aerial photo
+  const R = raw.dgm.w * raw.dgm.cell / 2 - 2, seg = 120; const g = new T.PlaneGeometry(2 * R, 2 * R, seg, seg); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, uv = g.attributes.uv; const cE = raw.dgm.x0 + raw.dgm.w * raw.dgm.cell / 2, cN = raw.dgm.y1 - raw.dgm.h * raw.dgm.cell / 2; const [cX, cZ] = F.loc(cE, cN);
+  for (let i = 0; i < p.count; i++) { const X = p.getX(i) + cX, Z = p.getZ(i) + cZ; p.setX(i, X); p.setZ(i, Z); const [E, N] = F.world(X, Z); p.setY(i, gS(E, N) - F.Z0 - 0.03);
+    if (raw.dop) uv.setXY(i, (E - raw.dop.x0) / raw.dop.n, (N - raw.dop.y0) / raw.dop.n); }
+  g.computeVertexNormals(); const gm = M(0x8db065); if (raw.dop) { const tx = new T.TextureLoader().load(raw.dop.url); tx.encoding = T.sRGBEncoding; gm.map = tx; gm.color.set(0xffffff); }
+  const tm = new T.Mesh(g, gm); tm.receiveShadow = true; root.add(tm);
+  building(raw.target, F, mat.roof, mat.wall, root);
+  for (const o of raw.others) building(o, F, mat.nbRoof, mat.nb, root);
+  for (const [E, N, h] of raw.trees) { const [X, Z] = F.loc(E, N); const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
+    add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
+    for (const [dx, dy, dz, k, m] of [[0, 0.66, 0, 1, mat.leaf], [r * .35, 0.55, r * .3, .75, mat.leaf2], [-r * .3, 0.58, -r * .25, .7, mat.leaf2]]) add(new T.IcosahedronGeometry(r * k, 1), m, X + dx, y + h * dy, Z + dz, root); }
+  const span = Math.max(...model.fp.map(q => Math.hypot(q[0], q[1])));
+  views = { iso: [[-span * 1.4 - 8, span + 10, span * 1.6 + 10], [0, 3, 0]], top: [[0, span * 3 + 16, span * 0.9 + 4], [0, 0, 0]] };
+  cam.position.set(...views.iso[0]); ctl.target.set(...views.iso[1]);
+}
+let views = {};
+function buildScaffold(model, kind) {
+  disposeTree(scafRoot); scafRoot = new T.Group(); root.add(scafRoot);
+  for (const t of tags) t.el.remove(); tags = [];
+  levelsAll = [...new Set(model.runs.flatMap(r => r.decks.flat()))].sort((a, b) => a - b);
+  lifts = [new T.Group(), ...levelsAll.map(() => new T.Group())]; for (const l of lifts) scafRoot.add(l);
+  kol = new T.Group(); scafRoot.add(kol);
+  const li = y => 1 + levelsAll.findIndex(L => Math.abs(L - y) < 0.01);
+  for (const r of model.runs) {
+    const e = r.e, pAt = (s, off) => model.pAt(e, s, off), n = r.fields.length;
+    r.std.forEach((st, j) => { if (!st) return;
+      for (const lg of st.legs) { const [x, z] = lg.p;
+        add(new T.BoxGeometry(0.18, 0.02, 0.18), mat.steel, x, lg.gb + 0.01, z, lifts[0], false); bar([x, lg.gb, z], [x, lg.fb, z], mat.steel, lifts[0], 0.02);
+        if (lg.fb < st.foot) bar([x, lg.fb, z], [x, st.foot, z], mat.steel, lifts[0]);
+        if (lg.bad) bar([x, lg.gb, z], [x, lg.fb + 0.05, z], mat.warn, kol, 0.05);
+        for (let y = st.foot; y < st.top - 0.01; y += 2) bar([x, Math.max(y, lg.fb), z], [x, y + 2, z], mat.steel, lifts[Math.max(0, li(y + 2))]);
+        bar([x, st.top, z], [x, st.top + 1, z], mat.steel, lifts[li(st.top)]); }
+      const pi = st.legs[0].p, po = st.legs[1].p; for (const y of st.levels) bar([pi[0], y, pi[1]], [po[0], y, po[1]], mat.steel, lifts[li(y)], 0.03);
+      if (j % 2 === 0) { const y = st.top, w = pAt(r.bnd[j], 0.0); bar([pi[0], y + 0.3, pi[1]], [w[0], y + 0.3, w[1]], mat.anchor, kol, 0.035); } });
+    const ang = Math.atan2(e.u[1], e.u[0]);
+    r.fields.forEach((f, i) => { const a0 = r.bnd[i], a1 = r.bnd[i + 1], am = (a0 + a1) / 2; const ds = r.decks[i]; if (!ds.length) return;
+      const [cx, cz] = pAt(am, 0.625);
+      ds.forEach(y => { const L = lifts[li(y)]; const lead = r.leiter === i;
+        const d = add(new T.BoxGeometry(f - 0.04, 0.06, 0.62), lead ? mat.hatch : mat.deck, cx, y + 0.03, cz, L); d.rotation.y = -ang;
+        if (r.blocked[i]) { const o = add(new T.BoxGeometry(f, 0.08, 0.66), mat.warn, cx, y + 0.045, cz, kol); o.rotation.y = -ang; }
+        const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95); for (const h of [0.5, 1.0]) bar([p0[0], y + h, p0[1]], [p1[0], y + h, p1[1]], mat.steel, L, 0.022);
+        const [tx, tz] = pAt(am, 0.93); const tb = add(new T.BoxGeometry(f - 0.04, 0.15, 0.03), mat.toe, tx, y + 0.135, tz, L); tb.rotation.y = -ang;
+        if (lead) { const l0 = pAt(a0 + 0.55, 0.625), l1 = pAt(a0 + 1.6, 0.625); for (const sg of [-0.18, 0.18]) { const o0 = [l0[0] + e.n[0] * sg, l0[1] + e.n[1] * sg], o1 = [l1[0] + e.n[0] * sg, l1[1] + e.n[1] * sg]; bar([o0[0], y - 1.95, o0[1]], [o1[0], y - 0.02, o1[1]], mat.ladder, L, 0.02); } }
+        for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
+      if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95), pm = pAt(am, 0.96);
+        for (const q of [p0, p1]) bar([q[0], top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
+        const pl = new T.Mesh(netGeo(f - 0.05, h - 0.2), netMat); pl.position.set(pm[0], top + 0.1 + (h - 0.2) / 2, pm[1]); pl.rotation.y = -ang; L.add(pl); } });
+    for (let i = 0; i < n; i += 5) { const ds = r.decks[i]; for (const y of ds) { const a = pAt(r.bnd[i], 0.95), b = pAt(r.bnd[i + 1], 0.95); bar([a[0], y - 2, a[1]], [b[0], y, b[1]], mat.steel, lifts[li(y)], 0.024); } }
+    if (n >= 2 && r.decks.some(d => d.length)) { const mid = pAt((r.bnd[0] + r.bnd[n]) / 2, 2.2); tags.push({ p: [mid[0], Math.max(...r.decks.flat()) + 1.8, mid[1]], t: r.name, c: '' }); }
+    r.blocked.forEach((b, i) => { if (b && r.decks[i].length) { const q = pAt((r.bnd[i] + r.bnd[i + 1]) / 2, 1.2); tags.push({ p: [q[0], Math.max(...r.decks[i]) + 1.4, q[1]], t: 'Hindernis', c: 'warn', kol: true }); } });
+  }
+  for (const t of tags) { const el = document.createElement('div'); el.className = 'tag ' + t.c; el.textContent = t.t; t.el = el; $('tags').appendChild(el); }
+  afterScaffold();
+}

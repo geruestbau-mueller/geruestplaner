@@ -1,1 +1,50 @@
-# geruestplaner
+# Gerüstplaner – Testversion
+
+Automatische Gerüstplanung aus den offenen Geodaten NRW. Adresse eingeben, nach
+2–3 Sekunden steht das Haus in 3D mit geplantem Rux-Super-Gerüst da.
+**Prototyp, nicht für Kunden freigegeben.**
+
+## Zwei Apps
+
+| Datei | Für wen | Inhalt |
+|---|---|---|
+| `kunde.html` | Kunde auf der Website | Adresse → „Ist das Ihr Haus?“ (Rohling in 3D) → Fassade / Dach / Photovoltaik, Gerüst baut sich auf. Keine Anker, keine Prüfpunkte, keine Materialliste. Preisfeld ist ein Platzhalter. |
+| `intern.html` | Büro / Kolonne | Maler- oder Dachgerüst, Kunden- und Kolonnenansicht (Anker, Hindernisse), Materialliste, offene Prüfpunkte, Zeitmessung je Schritt. |
+
+Beide sind einzelne HTML-Dateien ohne Server: herunterladen und in Chrome öffnen.
+Als claude.ai-Artefakt laufen sie nicht, weil die Sandbox dort Abrufe bei den NRW-Servern blockiert.
+
+## Datenquellen (alle frei, im Browser abgerufen, CORS ok)
+
+- Adresssuche und Autovervollständigung: Photon (photon.komoot.io, OSM). Nur Fair-Use, **für den Livebetrieb einen Dienst mit Vertrag einsetzen**. ogc-api.nrw.de blockt Aufrufe von außen (403), Nominatim verbietet Autovervollständigung.
+- Gebäude: LoD2-CityGML, 1-km-Kacheln von opengeodata.nrw.de (23–47 MB, größter Zeitblock). Dachform aus `bldg:roofType` (1000 Flach, 3100 Sattel, 3200 Walm …), Neigung aus den Dachflächen.
+- Gelände/Oberfläche: WCS DGM1 / DOM1 (wcs.nrw.de), Bäume = DOM − DGM > 3,5 m.
+- Luftbild: WMS DOP (wms.nrw.de).
+- 3D: three.js r128.
+
+Gemessen: Schloßfeldweg 53 → 1,7 s, Schloßfeldweg 5 → 2,7 s, Grandkaule 15 → 1,9 s.
+
+## Aufbau des Codes (`src/`)
+
+- `layout.js` – Modul `GP`: die eigentliche Gerüstlogik, unabhängig von der Darstellung. `GP.layout(raw, 'maler'|'dach')` liefert Felder, Ebenen, Beläge, Materialzählung und Prüfpunkte. Kann so in den Rechner übernommen werden.
+- `core.js` – Datenabruf (`fetchRaw`), CityGML-/TIFF-Parser, 3D-Szene und Gerüstzeichnung.
+- `ui-intern.js` / `ui-kunde.js` – die beiden Oberflächen.
+- `shell.html` / `shell-kunde.html` – HTML/CSS-Rahmen.
+- `build.py` – setzt alles zu `../intern.html` und `../kunde.html` zusammen: `cd src && python3 build.py`.
+
+## Regeln dieser Version
+
+- Rux Super 65: Wandabstand 0,30 m, Regelfeld 2,50 m, je Seite ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m; längere Seiten laufen an den Ecken durch.
+- Malergerüst: alle 2 m eine Lage, ein gemeinsames Ebenenraster fürs ganze Haus, oberste Lage 1,00 m unter der Haupttraufe, Giebel treppen ab.
+- Hang: Ausgleich mit Rahmen 2,00 m bzw. Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0–0,60 m.
+- Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz am Ortgang bis 1,00 m über Dachlinie.
+- Photovoltaik: Gerüst mit Fangnetz nur an der vom Kunden gewählten Traufseite (Aufstieg und Ortgang noch offen).
+
+## Bekannte Lücken / Ideen für Mike
+
+1. Eigener Adressdienst mit Schlüssel statt Photon.
+2. LoD2-Kachel serverseitig vorverarbeiten (pro Gebäude statt 40 MB je Abruf) → deutlich unter 1 s.
+3. Preis aus dem Angebotsrechner einsetzen (Gerüstfläche liegt aus der Planung vor).
+4. Fenster, Türen, Markisen fehlen. Haustür soll der Kunde per Klick markieren (Breite noch ungeklärt).
+5. Geplantes Gerüst als Datensatz am Lead speichern, bei Kundenbestätigung einfrieren (Version 1), im Dashboard per Klick in die Baustellenakte übernehmen.
+6. Kundenseite: „Nein, stimmt nicht“ → bisherige Maßeingabe, Lead markieren „Gebäude nicht bestätigt“.

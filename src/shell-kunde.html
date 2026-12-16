@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerüst-Konfigurator – Gerüstbau Müller</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#16181b;--mut:#5b6168;--line:#e2e4e7;--red:#c8102e;--red2:#a50d25;--bg:#fff;--soft:#f4f5f6}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;font:16px/1.55 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(3vw,16px);background:#16181b;color:#fff}
+.brand{font-weight:800;font-size:18px;font-stretch:112%}.brand span{color:#ff5c6f;font-weight:600}
+.proto{font-size:12px;color:#9aa1a8}
+button{font:600 15px Archivo,sans-serif;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.primary{background:var(--red);border-color:var(--red);color:#fff}.primary:hover{background:var(--red2)}
+.primary:disabled{opacity:.6;cursor:default}
+input{font:16px Archivo,sans-serif;padding:12px 14px;border-radius:8px;border:1px solid #c9cdd2;min-height:50px;width:100%}
+/* step 1 */
+#s1{min-height:calc(100% - 60px);display:grid;align-items:center;padding:clamp(28px,6vw,80px) max(5vw,16px);background:linear-gradient(160deg,#1d2126 0%,#2b3038 55%,#5a1220 100%);color:#fff}
+#s1 .in{max-width:760px}
+#s1 h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px;font-stretch:112%}
+#s1 p{color:#d4d7db;margin:0 0 26px;max-width:58ch}
+#f{display:flex;gap:8px;flex-wrap:wrap}.ac{position:relative;flex:1 1 320px}
+#f input{border:0}
+#go{min-height:50px;padding:0 24px;font-size:16px}
+#sug{position:absolute;z-index:50;top:calc(100% + 4px);left:0;right:0;margin:0;padding:4px;list-style:none;background:#fff;color:#16181b;border-radius:8px;box-shadow:0 12px 30px rgba(0,0,0,.3)}
+#sug li{display:flex;flex-direction:column;padding:9px 12px;border-radius:6px;cursor:pointer;line-height:1.3}#sug li span{font-size:13px;color:#5b6168}#sug li[aria-selected=true],#sug li:hover{background:#f1e4e6}
+.small{font-size:13px;color:#aeb3b9;margin-top:14px}
+#err{margin-top:14px;background:#fff;color:var(--red2);border-radius:8px;padding:10px 14px;font-weight:600}
+/* step 2/3 */
+#app{display:grid;grid-template-columns:minmax(0,1fr) 400px;height:calc(100% - 60px)}
+#stage{position:relative;background:linear-gradient(#cfdde8,#f2f0ea);overflow:hidden;min-height:420px}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:rgba(244,245,246,.92);z-index:5}
+#load .box{background:#fff;border-radius:12px;padding:20px 22px;min-width:280px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+#load b{display:block;font-size:18px;margin-bottom:8px}#load li{list-style:none;color:var(--mut)}#load li.ok{color:#137a3f}#load ul{margin:0;padding:0}
+.cam{position:absolute;right:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.cam button{background:rgba(255,255,255,.94);border-color:transparent;font-size:14px;min-height:40px;padding:0 12px}
+.cam button[aria-pressed=true]{background:#16181b;color:#fff}
+.tag{position:absolute;transform:translate(-50%,-100%);pointer-events:none;font:700 14px Archivo,sans-serif;white-space:nowrap;padding:5px 10px;border-radius:6px;background:var(--red);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.tag::after{content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-bottom:0;border-top-color:var(--red)}
+aside{border-left:1px solid var(--line);padding:22px 22px 28px;overflow:auto;background:#fff}
+aside h2{font-size:26px;line-height:1.1;margin:0 0 6px;font-stretch:112%}
+.adr{color:var(--mut);margin:0 0 16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 18px;padding:14px;background:var(--soft);border-radius:10px}
+dt{color:var(--mut)}dd{margin:0;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 150px}
+.note{font-size:13px;color:var(--mut)}
+.opts{display:grid;gap:8px;margin:12px 0 16px}
+.opt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:12px 14px;min-height:64px}
+.opt span{font-weight:400;font-size:14px;color:var(--mut)}
+.opt[aria-pressed=true]{border:2px solid var(--red);background:#fdf2f4}
+.sides{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.sides button[aria-pressed=true]{background:#16181b;color:#fff;border-color:#16181b}
+.sum{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.price{border:2px dashed #c9cdd2;border-radius:10px;padding:12px 14px;margin:12px 0;color:var(--mut);font-size:14px}
+.price b{display:block;color:var(--ink);font-size:18px}
+.back{background:none;border:0;color:var(--mut);text-decoration:underline;padding:0;min-height:36px;font-weight:400}
+.proto-box{background:#fff8e1;border:1px solid #f0d88a;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px}
+@media(max-width:900px){#app{grid-template-columns:1fr;height:auto}#stage{height:56vh}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div class="brand">Gerüstbau Müller <span>Gerüst-Konfigurator</span></div><div class="proto">Prototyp, nicht öffentlich</div></header>
+
+<section id="s1"><div class="in">
+<h1>Ihr Gerüst in 3D, direkt an Ihrem Haus.</h1>
+<p>Geben Sie Ihre Adresse ein. Wir zeigen Ihnen Ihr Haus aus den amtlichen Vermessungsdaten und planen das passende Gerüst. Kostenlos und unverbindlich.</p>
+<form id="f"><div class="ac"><input id="addr" placeholder="Straße, Hausnummer, Ort" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug" aria-label="Adresse"><ul id="sug" role="listbox" hidden></ul></div><button id="go" class="primary">Haus anzeigen</button></form>
+<div id="err" hidden></div>
+<div class="small">Für Häuser in Nordrhein-Westfalen. Daten: Geobasis NRW, Adressen: OpenStreetMap.</div>
+</div></section>
+
+<div id="app" hidden>
+<section id="stage"><div id="tags"></div>
+<div id="load"><div class="box"><b>Ihr Haus wird geladen …</b><ul id="steps"></ul></div></div>
+<div class="cam"><button id="spin" aria-pressed="true">Drehen</button><button data-cam="iso">Übersicht</button><button data-cam="top">Von oben</button></div>
+</section>
+<aside>
+<div id="s2" hidden>
+<h2>Ist das Ihr Haus?</h2>
+<p class="adr" id="adr2"></p>
+<dl id="facts"></dl>
+<div class="row"><button class="primary" id="yes">Ja, das passt</button><button id="no">Nein, stimmt nicht</button></div>
+<p class="note" style="margin-top:12px">Die Daten stammen aus der amtlichen Vermessung. Anbauten, Wintergärten oder neue Dächer sind darin manchmal noch nicht enthalten.</p>
+</div>
+<div id="sNo" hidden>
+<h2>Danke für den Hinweis</h2>
+<p>Dann planen wir Ihr Gerüst mit Ihren eigenen Angaben. Im nächsten Schritt geben Sie die Maße ein, und wir prüfen Ihre Anfrage persönlich.</p>
+<div class="proto-box">Prototyp: Hier geht es im echten Rechner mit der bisherigen Maßeingabe weiter. Die Anfrage kommt im Dashboard mit dem Hinweis „Gebäude vom Kunden nicht bestätigt“ an.</div>
+<p><button class="back" id="again1">Andere Adresse eingeben</button></p>
+</div>
+<div id="s3" hidden>
+<h2>Wofür brauchen Sie das Gerüst?</h2>
+<p class="adr" id="adr3"></p>
+<div class="opts">
+<button class="opt" data-k="maler" aria-pressed="false">Fassade<span>Malerarbeiten, Putz, Fenster, Dämmung</span></button>
+<button class="opt" data-k="dach" aria-pressed="false">Dach<span>Dacheindeckung, Dachrinne, Schornstein, mit Fangnetz an der Traufe</span></button>
+<button class="opt" data-k="pv" aria-pressed="false">Photovoltaik<span>Montage von Solarmodulen auf dem Dach</span></button>
+</div>
+<div id="pvBox" hidden><b>Auf welche Dachseite kommen die Module?</b><div class="sides" id="sides"></div><p class="note" id="pvHint">Bitte eine oder mehrere Seiten wählen.</p></div>
+<div class="sum" id="sum" hidden>
+<div id="sumTxt"></div>
+<div class="price"><b>Preis</b>Wird hier aus dem Angebotsrechner eingesetzt.</div>
+<button class="primary" id="req" style="width:100%">Unverbindliches Angebot anfordern</button>
+<div class="proto-box" id="reqNote" hidden>Prototyp: In der echten Version wird die Anfrage mit genau diesem Gerüst im Dashboard gespeichert und als Version 1 festgeschrieben.</div>
+</div>
+<p><button class="back" id="again2">Andere Adresse eingeben</button></p>
+</div>
+</aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+__LAYOUT__
+</script>
+<script>
+{
+__CORE__
+__UI__
+}
+</script>
+</body></html>

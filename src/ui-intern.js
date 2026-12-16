@@ -1,0 +1,52 @@
+// ---------- UI ----------
+let RAW = null, kind = 'maler', mode = 'kunde';
+function setLift(v) { lifts.forEach((g, i) => g.visible = i <= v); $('lift').value = v; }
+function afterScaffold() { $('lift').max = lifts.length - 1; setLift(lifts.length - 1); applyMode(); }
+function applyMode() { if (kol) kol.visible = mode === 'kol'; for (const t of tags) t.el.hidden = !!t.kol && mode !== 'kol';
+  $('mKunde').setAttribute('aria-pressed', mode === 'kunde'); $('mKol').setAttribute('aria-pressed', mode === 'kol'); $('kMaler').setAttribute('aria-pressed', kind === 'maler'); $('kDach').setAttribute('aria-pressed', kind === 'dach'); }
+function showModel(first) {
+  const model = GP.layout(RAW, kind);
+  if (first) buildScene(RAW, model);
+  buildScaffold(model, kind);
+  $('flags').innerHTML = model.flags.map(([h, t]) => `<li><span class="flag">${h}.</span> ${t}</li>`).join('');
+  $('mat').innerHTML = Object.entries(model.counts).filter(([, n]) => n > 0).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join('');
+  $('matTitle').textContent = 'Materialliste ' + (kind === 'dach' ? 'Dachgerüst' : 'Malergerüst');
+  $('chips').innerHTML = [['Gerüstlänge', f2(model.len) + ' m'], ['Felder', model.nFields], ['Teile', model.total], ['Traufe', '+' + f2(model.eaveMain) + ' m'], ['Dach', Math.round(model.pitch) + '°']].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');
+}
+
+let PICK = null, sugT = 0, sugN = 0, sugI = -1, SUG = [];
+const sug = $('sug'), inp = $('addr');
+function closeSug() { sug.hidden = true; inp.setAttribute('aria-expanded', 'false'); sugI = -1; }
+function drawSug() { sug.innerHTML = SUG.map((s, i) => `<li role="option" id="sug${i}" aria-selected="${i === sugI}" data-i="${i}"><b></b><span></span></li>`).join('');
+  [...sug.children].forEach((li, i) => { li.firstChild.textContent = SUG[i].a; li.lastChild.textContent = SUG[i].b; });
+  sug.hidden = !SUG.length; inp.setAttribute('aria-expanded', String(!!SUG.length)); if (sugI >= 0) inp.setAttribute('aria-activedescendant', 'sug' + sugI); }
+function choose(i) { const s = SUG[i]; if (!s) return; PICK = s; inp.value = s.text; closeSug(); if (s.hn) $('f').requestSubmit(); else inp.focus(); }
+inp.addEventListener('input', () => { PICK = null; clearTimeout(sugT); const q = inp.value.trim(); if (q.length < 4) { SUG = []; closeSug(); return; }
+  sugT = setTimeout(async () => { const n = ++sugN; try { const j = await (await fetch(PHOTON(q))).json(); if (n !== sugN) return;
+    const seen = new Set(); SUG = (j.features || []).filter(f => f.properties.state === 'Nordrhein-Westfalen').map(f => { const p = f.properties;
+      return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], hn: p.housenumber, text: adrText(p), a: [p.street || p.name, p.housenumber].filter(Boolean).join(' '), b: [p.postcode, p.city || p.district].filter(Boolean).join(' ') + (p.housenumber ? '' : ' · Hausnummer ergänzen') }; })
+      .filter(s => !seen.has(s.text) && seen.add(s.text)).slice(0, 6); sugI = -1; drawSug(); } catch (e) { closeSug(); } }, 220); });
+inp.addEventListener('keydown', e => { if (sug.hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sugI = (sugI + (e.key === 'ArrowDown' ? 1 : SUG.length - 1)) % SUG.length; drawSug(); }
+  else if (e.key === 'Enter' && sugI >= 0) { e.preventDefault(); choose(sugI); } else if (e.key === 'Escape') closeSug(); });
+sug.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
+inp.addEventListener('blur', () => setTimeout(closeSug, 150));
+const st = $('status');
+function log(k, ms, extra) { st.insertAdjacentHTML('beforeend', `<div><span class="ok">✓ ${k}${extra ? ' · ' + extra : ''}</span><span>${(ms / 1000).toFixed(1)} s</span></div>`); }
+$('f').onsubmit = async ev => { ev.preventDefault(); const a = $('addr').value.trim(); if (!a) return; closeSug();
+  $('go').disabled = true; st.hidden = false; st.innerHTML = '<div><b>Plane …</b><span></span></div>';
+  try { if (!renderer) init3d(); $('empty').hidden = true;
+    RAW = await fetchRaw(a, log, PICK && PICK.text === a ? PICK : null); const t1 = performance.now(); showModel(true); log('Gerüst eingeteilt und gezeichnet', performance.now() - t1);
+    st.insertAdjacentHTML('beforeend', `<div style="border-top:1px solid #3a3f45;margin-top:6px;padding-top:6px"><b>Gesamt</b><b>${(RAW.total + (performance.now() - t1) / 1000).toFixed(1)} s</b></div>`);
+    if (RAW.nearEdge) st.insertAdjacentHTML('beforeend', '<div class="note" style="color:#c9ccd0">Gebäude am Kachelrand: Nachbarhäuser jenseits der Kachel fehlen.</div>');
+    $('bar').hidden = false; setTimeout(() => { st.hidden = true; }, 9000);
+  } catch (e) { st.insertAdjacentHTML('beforeend', `<div class="err">✗ ${e.message}</div>`); }
+  $('go').disabled = false; };
+$('kMaler').onclick = () => { kind = 'maler'; RAW && showModel(false); };
+$('kDach').onclick = () => { kind = 'dach'; RAW && showModel(false); };
+$('mKunde').onclick = () => { mode = 'kunde'; applyMode(); }; $('mKol').onclick = () => { mode = 'kol'; applyMode(); };
+$('lift').oninput = () => setLift(+$('lift').value);
+let timer = null; $('play').onclick = () => { clearInterval(timer); let v = 0; setLift(0); timer = setInterval(() => { v++; setLift(v); if (v >= lifts.length - 1) clearInterval(timer); }, 700); };
+$('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', spinning); };
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { const v = views[b.dataset.cam]; if (!v) return; tween = { st: performance.now(), dur: 900, p0: cam.position.clone(), t0: ctl.target.clone(), p1: new T.Vector3(...v[0]), t1: new T.Vector3(...v[1]) }; });
+window.__GP_TEST = { setRaw: r => { RAW = r; if (!renderer) init3d(); $('empty').hidden = true; showModel(true); $('bar').hidden = false; } };
