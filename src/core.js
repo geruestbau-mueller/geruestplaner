@@ -134,9 +134,9 @@ const putzTex = (() => { const c = document.createElement('canvas'); c.width = c
   for (let i = 0; i < 9000; i++) { const v = 205 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v - 6},${v - 18},0.18)`; g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5); }
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; return t; })();
 function stilAnwenden() {
-  if (STIL === 'realistisch') { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputEncoding = T.sRGBEncoding;
+  if (STIL === 'realistisch') { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9; renderer.outputEncoding = T.sRGBEncoding;
     mat.wall = new T.MeshStandardMaterial({ map: putzTex, roughness: 0.95, side: T.DoubleSide }); mat.nb = new T.MeshStandardMaterial({ map: putzTex, color: 0xe6e1d8, roughness: 0.95, side: T.DoubleSide });
-    mat.steel = M(0xc3c9ce, { metalness: 0.75, roughness: 0.35 }); mat.endpost = mat.steel; mat.trunk = M(0x5a4030, { roughness: 1 }); mat.leaf = M(0x4c7a35, { roughness: 0.9 }); mat.leaf2 = M(0x3e6a2c, { roughness: 0.9 }); }
+    mat.steel = M(0xc3c9ce, { metalness: 0.75, roughness: 0.35 }); mat.endpost = mat.steel; mat.trunk = M(0x5a4030, { roughness: 1 }); mat.leaf = M(0x2f5a1f, { roughness: 0.9 }); mat.leaf2 = M(0x24481a, { roughness: 0.9 }); mat.deck = M(0x9e0f1f, { roughness: 0.6 }); mat.toe = M(0x7a0a18); }
   if (STIL === 'modell') { mat.wall = M(0xffffff, { side: T.DoubleSide, roughness: 1 }); mat.nb = M(0xf1f1ef, { side: T.DoubleSide, roughness: 1 }); mat.roof = M(0xd9dbdd, { side: T.DoubleSide, roughness: 1 }); mat.nbRoof = M(0xe8e8e6, { side: T.DoubleSide, roughness: 1 });
     mat.steel = M(0x4a5056, { roughness: 0.6 }); mat.endpost = mat.steel; mat.trunk = M(0xcfd3cc); mat.leaf = M(0xc7d4bf, { transparent: true, opacity: 0.85 }); mat.leaf2 = mat.leaf; mat.chim = M(0xcfcfcf); }
 }
