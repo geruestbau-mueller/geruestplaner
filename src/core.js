@@ -144,12 +144,18 @@ function stilAnwenden() {
   if (STIL === 'modell') { mat.wall = M(0xffffff, { side: T.DoubleSide, roughness: 1 }); mat.nb = M(0xf1f1ef, { side: T.DoubleSide, roughness: 1 }); mat.roof = M(0xd9dbdd, { side: T.DoubleSide, roughness: 1 }); mat.nbRoof = M(0xe8e8e6, { side: T.DoubleSide, roughness: 1 });
     mat.steel = M(0x4a5056, { roughness: 0.6 }); mat.endpost = mat.steel; mat.trunk = M(0xcfd3cc); mat.leaf = M(0xc7d4bf, { transparent: true, opacity: 0.85 }); mat.leaf2 = mat.leaf; mat.chim = M(0xcfcfcf); }
 }
+const deckTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#b5121f'; g.fillRect(0, 0, 128, 64); g.fillStyle = 'rgba(255,255,255,0.10)'; for (const y of [6, 32, 58]) g.fillRect(0, y - 1, 128, 2);
+  g.fillStyle = '#5e0a12'; for (let x = 6; x < 128; x += 16) for (const y of [14, 22, 42, 50]) { g.beginPath(); g.ellipse(x + (y % 16 ? 8 : 0), y, 4.5, 1.6, 0, 0, 6.3); g.fill(); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t; })();
+const deckDetMat = new T.MeshStandardMaterial({ map: deckTex, metalness: 0.35, roughness: 0.55 });
+const uvScale = (geo, su, sv) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); return geo; };
 const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(150,200,150,0.28)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(40,95,55,0.95)'; g.lineWidth = 2;
   for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
   const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
 const netGeo = (w, h) => { const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return g; };
 const tube = (len, r) => new T.CylinderGeometry(r, r, len, 8);
-function bar(a, b, m, parent, r = 0.028) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz); if (L < 0.01) return; const o = new T.Mesh(tube(L, r), m);
+function bar(a, b, m, parent, r = 0.028) { if (DETAIL) r = r >= 0.028 ? 0.0242 : r >= 0.022 ? 0.017 : r; const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz); if (L < 0.01) return; const o = new T.Mesh(tube(L, r), m);
   o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx / L, dy / L, dz / L)); o.castShadow = true; parent.add(o); }
 const add = (geo, m, x, y, z, parent, cast = true) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
 function disposeTree(o) { if (!o) return; o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); o.parent && o.parent.remove(o); }
@@ -245,7 +251,7 @@ function buildScaffold(model, kind) {
       { const q = pAt(am, 1.4); tags.push({ p: [q[0], Math.min(...ds) - 0.9, q[1]], t: f2(f), c: 'fl', kol: true, n: e.n }); }
       const [cx, cz] = pAt(am, 0.625);
       ds.forEach(y => { const L = lifts[li(y)]; const lead = r.leiter === i;
-        if (DETAIL && !lead) { for (const o of [0.465, 0.785]) { const [bx, bz] = pAt(am, o); const pk = add(new T.BoxGeometry(f - 0.06, 0.05, 0.305), mat.deck, bx, y + 0.035, bz, L); pk.rotation.y = -ang;
+        if (DETAIL && !lead) { for (const o of [0.475, 0.775]) { const [bx, bz] = pAt(am, o); const pk = add(uvScale(new T.BoxGeometry(f - 0.06, 0.045, 0.29), (f - 0.06) / 0.5, 1), deckDetMat, bx, y + 0.0375, bz, L); pk.rotation.y = -ang;
             for (const aa of [a0 + 0.035, a1 - 0.035]) { const [hx, hz] = pAt(aa, o); const cl = add(new T.BoxGeometry(0.05, 0.07, 0.29), mat.claw, hx, y + 0.03, hz, L, false); cl.rotation.y = -ang; } } }
         else { const d = add(new T.BoxGeometry(f - 0.04, 0.06, 0.62), lead ? mat.hatch : mat.deck, cx, y + 0.03, cz, L); d.rotation.y = -ang; }
         if (r.blocked[i]) { const o = add(new T.BoxGeometry(f, 0.08, 0.66), mat.warn, cx, y + 0.045, cz, kol); o.rotation.y = -ang; }
