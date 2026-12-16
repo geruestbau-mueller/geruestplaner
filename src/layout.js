@@ -102,7 +102,8 @@ const GP = (() => {
 
   function layout(raw, kind) {
     let best = null;
-    for (let k = 0; k <= 10; k++) { const sh = k * 0.05, m = layoutAt(raw, kind, sh);
+    const maxSh = kind === 'dach' ? 0.5 : 1.0;
+    for (let k = 0; k <= Math.round(maxSh / 0.05); k++) { const sh = k * 0.05, m = layoutAt(raw, kind, sh);
       const fs = m.firsts.filter(v => v !== null); const sc = fs.reduce((a, v) => a + (v - FIRST_TARGET) ** 2 + (v > 2.8 ? 4 : 0), 0) / (fs.length || 1) + sh * 0.2;
       if (!best || sc < best.sc - 1e-9) best = { sc, m }; }
     return best.m;
@@ -263,7 +264,7 @@ const GP = (() => {
         });
         if (kind === 'dach' && r.decks[i].length) {
           const top = Math.max(...r.decks[i]); const k = r.kindTop[i];
-          const h = (k.gable || flat) ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat; r.kindTop[i].kons = !k.gable && !flat && 0.95 - OV.eave < MIN_GAP;
+          const h = flat ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : k.gable ? 1.0 : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat; r.kindTop[i].kons = !k.gable && !flat && 0.95 - OV.eave < MIN_GAP;
           if (h > 1.01) {
             if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
             else if (k.gable) { cnt(`Geländerholm ${lab} m (Seitenschutz Ortgang)`, 2); cnt('Geländerpfosten verlängert (Ortgang)', 1); }
@@ -283,7 +284,7 @@ const GP = (() => {
     if (raw.dist > 0.5) flags.push(['Adresspunkt neben dem Gebäude', `Der Adresspunkt liegt ${Math.round(raw.dist)} m neben dem Gebäude. Ich habe das nächste Gebäude genommen (${f2(T.h || 0)} m hoch). Bei Gewerbegrundstücken mit mehreren Gebäuden bitte prüfen, ob es das richtige ist.`]);
     if (raw.parts > 1) flags.push(['Mehrteiliges Gebäude', `Das Gebäude besteht im Modell aus ${raw.parts} Teilen. Eingerüstet ist der gemeinsame Außenumriss. Wo ein höherer Teil über einen niedrigeren hinausragt, ist innen nicht eingerüstet: vor Ort prüfen.`]);
     if (collisions) flags.push(['Hindernis im Gerüststreifen', `${collisions} Felder stoßen an ein Nebengebäude oder eine Gebäudeecke (violett). Dort braucht es eine Lösung vor Ort: Garagendach, Konsole oder Überbrückung.`]);
-    if (shift > 0.001) flags.push(['Ebenen verschoben', `Damit die erste Lage möglichst bei rund 2,40 m über Gelände liegt, sitzt die oberste Lage ${f2(1 + shift)} m unter der Traufe (erlaubt bis 1,50 m).`]);
+    if (shift > 0.001) flags.push(['Ebenen verschoben', `Damit die erste Lage möglichst bei rund 2,40 m über Gelände liegt, sitzt die oberste Lage ${f2(1 + shift)} m unter der Traufe (${kind === 'dach' ? 'Dachfanggerüst: höchstens 1,50 m' : 'Malergerüst: bis 2,00 m'}).`]);
     flags.push(['Gelände', `Rund ums Haus liegt das Gelände zwischen ${f2(gmin0)} und ${f2(gmax0)} m über dem Gebäudesockel. ${ausgl} Stielpaare stehen auf zusätzlichen Rahmen. ${longSp ? longSp + ' Spindeln liegen außerhalb 0 bis 0,60 m (violett).' : 'Alle Spindeln zwischen 0 und 0,60 m.'}`]);
     if (raw.trees) { const near = raw.trees.filter(t => runs.some(r => r.bnd.some((s, j) => { const p = pAt(r.e, s, 1.0); const [X, Z] = F.loc(t[0], t[1]); return Math.hypot(X - p[0], Z - p[1]) < 2.0; }))).length; if (near) flags.push(['Bäume am Gerüst', `${near} Bäume oder hohe Sträucher stehen weniger als 2 m vom Gerüst entfernt.`]); }
     if (kind === 'dach' && flat) flags.push(['Flachdach', 'Flachdach: umlaufend Seitenschutz bis 1,00 m über die Dachkante, keine Schutzwand. Ist eine Attika von mindestens 1,00 m vorhanden, kann er entfallen: vor Ort prüfen.']);
