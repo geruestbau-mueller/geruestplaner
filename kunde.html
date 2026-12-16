@@ -339,6 +339,8 @@ const GP = (() => {
         if (!ds.length) { // Hang: Raster passt hier nicht (Gelände nahe an der Traufe) → Lage um 0,50/1,00/1,50 m versetzt, auf Ausgleichsrahmen
           const lo = Math.max(gref + FIRST_MIN, gmax + 0.5);
           let bestD = 1e9; for (const o of [0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) { const alt = GRID.map(G => +(G + o).toFixed(3)).filter(L => L >= lo && L <= lim2 + 0.01); if (alt.length) { const d = Math.abs(Math.min(...alt) - gref - FIRST_TARGET); if (d < bestD - 1e-6) { bestD = d; ds = alt; } } } if (ds.length) versatz++; }
+        else if (kind === 'maler' && ds.length === 1 && ds[0] - gref > 2.6) { // einzelne Lage zu hoch über dem Gelände (tiefer Gebäudeteil am Hang) → um 0,50/1,00 m tiefer setzen, wenn zulässig
+          for (const o of [-0.5, -1.0]) { const L = +(ds[0] + o).toFixed(3); if (L >= gref + FIRST_MIN && L >= gmax + 0.5 && L - gref <= 2.6 && L >= rmin - 2.0) { ds = [L]; versatz++; break; } } }
         stats.push(ds.length ? [Math.min(...ds) - gmin, Math.min(...ds) - gmax] : null);
         firsts.push(ds.length ? Math.min(...ds) - gref : null);
         if (ds.length && Math.min(...ds) - gmin > 2.8) highFirst++;
