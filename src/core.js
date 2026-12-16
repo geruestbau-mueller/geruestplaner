@@ -197,7 +197,7 @@ function buildScene(raw, model) {
   let roofT = mat.roof, roofN = mat.nbRoof, dopR = null;
   if (raw.dop && (STIL === 'luftbild' || STIL === 'realistisch')) { const tx = gm.map; roofT = new T.MeshStandardMaterial({ map: tx, roughness: 0.85, side: T.DoubleSide }); roofN = roofT; dopR = raw.dop;
     if (STIL === 'realistisch') { const kontrast = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.45));'); };
-      roofT.onBeforeCompile = kontrast; roofT.color.set(0xb4b4b4); gm.onBeforeCompile = kontrast; gm.color.set(0xd2d2d2); } }
+      roofT.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.9));'); }; roofT.color.set(0x8c8c8c); gm.onBeforeCompile = kontrast; gm.color.set(0xd2d2d2); } }
   if (STIL === 'modell' && gm.map) { gm.color.set(0xf4f4f2); gm.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float lum = dot(diffuseColor.rgb, vec3(0.299,0.587,0.114)); diffuseColor.rgb = mix(vec3(lum), vec3(0.93), 0.55);'); }; }
   building(raw.target, F, roofT, mat.wall, root, model.over, dopR);
   for (const d of model.dormers || []) { const w = d.x1 - d.x0, dd = d.z1 - d.z0, hb = d.top - d.base + 0.4;
