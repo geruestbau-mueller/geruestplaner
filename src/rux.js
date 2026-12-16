@@ -5,7 +5,7 @@ const RUX = (() => {
   const K = { // Art.-Nr.: [Bezeichnung, Gewicht kg]
     '01525': ['Vertikalrahmen Stahl SUPER 65 0,50 x 0,65 m', 8.2], '01526': ['Vertikalrahmen Stahl SUPER 65 1,00 x 0,65 m', 11.7],
     '01531': ['Vertikalrahmen Stahl SUPER 65 1,50 x 0,65 m', 15.4], '01538': ['Vertikalrahmen Stahl SUPER 65 2,00 x 0,65 m', 18.9],
-    '00358': ['Gewindefußplatte Ø 38 mm 0,50 m', 3.7], '01075': ['Gerüstbohle 45 mm 1,00 x 0,24 m (als Unterlage)', 6.0],
+    '00357': ['Gewindefußplatte Ø 38 mm 0,30 m', 2.8], '01075': ['Gerüstbohle Holz 45 mm 1,00 x 0,24 m (Unterlage)', 6.0],
     '04590': ['Belagbohle Stahl ULTRA 0,65 x 0,29 m', 4.0], '04591': ['Belagbohle Stahl ULTRA 1,00 x 0,29 m', 6.2], '04592': ['Belagbohle Stahl ULTRA 1,50 x 0,29 m', 9.3],
     '04593': ['Belagbohle Stahl ULTRA 2,00 x 0,29 m', 12.4], '04594': ['Belagbohle Stahl ULTRA 2,50 x 0,29 m', 15.7], '04595': ['Belagbohle Stahl ULTRA 3,00 x 0,29 m', 18.3],
     '04741': ['Alu-Leitergangsrahmen Robust mit Leiter 2,50 x 0,58 m', 23.5], '04742': ['Alu-Leitergangsrahmen Robust mit Leiter 3,00 x 0,58 m', 26.0],
@@ -23,7 +23,7 @@ const RUX = (() => {
     if (/^Stellrahmen 2,00/.test(name)) return [['01538', 1]];
     if (/^Ausgleichsrahmen 1,00/.test(name)) return [['01526', 1]];
     if (/^Ausgleichsrahmen 0,50/.test(name)) return [['01525', 1]];
-    if (/^Fußspindel/.test(name)) return [['00358', 1]];
+    if (/^Fußspindel/.test(name)) return [['00357', 1]];
     if (name === 'Unterlagsbohle') return [['01075', 1]];
     if ((m = name.match(/^Durchstiegsbelag (\d,\d\d) m/))) return m[1] === '3,00' ? [['04742', 1]] : m[1] === '2,50' ? [['04741', 1]] : null;
     if ((m = name.match(/^Belag (\d,\d\d) m$/)) && L[m[1]]) return [[belag[L[m[1]]], 2]]; // zwei Bohlen 0,29 m je Feld (Systembreite 0,65 m)

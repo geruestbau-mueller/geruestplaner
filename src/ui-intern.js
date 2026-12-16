@@ -16,7 +16,8 @@ function showModel(first) {
     const trs = [...$('mat').querySelectorAll('tr')].filter(t => !t.classList.contains('mh'));
     R.rows.forEach((r, i) => { const c = trs[i].cells; c[0].textContent = r.nr; c[1].textContent = r.name; c[1].title = 'aus: ' + r.aus.join(', '); c[2].textContent = r.n; c[3].textContent = kgf(r.n * r.kg); });
     R.eigen.forEach((r, i) => { const c = trs[R.rows.length + i].cells; c[1].textContent = r.name; c[2].textContent = r.n; });
-    trs[trs.length - 1].cells[3].textContent = kgf(R.kg); }
+    trs[trs.length - 1].cells[3].textContent = kgf(R.kg);
+    const nl = +String($('nutzlast').value).replace(',', '.'); $('touren').textContent = nl > 0 ? `${Math.ceil(R.kg / (nl * 1000))} LKW-Fahrt${Math.ceil(R.kg / (nl * 1000)) > 1 ? 'en' : ''} je Richtung bei ${f2(nl)} t Nutzlast (ohne Netze und Gerüsthalter)` : 'Nutzlast eintragen, dann rechnet der Planer die LKW-Fahrten.'; LASTM = model; }
   $('matTitle').textContent = 'Materialliste ' + (kind === 'dach' ? 'Dachgerüst' : 'Malergerüst');
   renderPreis(model);
   $('chips').innerHTML = [['Gerüstlänge', f2(model.len) + ' m'], ['Felder', model.nFields], ['Teile', model.total], ['Traufe', '+' + f2(model.eaveMain) + ' m'], ['Dach', Math.round(model.pitch) + '°']].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');
@@ -81,3 +82,5 @@ async function renderPreis(model) { if (model) LAST = model; if (!LAST || !RAW) 
 
 $('hausAus').onclick = () => { HAUS_AUS = !HAUS_AUS; $('hausAus').setAttribute('aria-pressed', HAUS_AUS); hausZeigen(); };
 $('detail').onclick = () => { DETAIL = !DETAIL; $('detail').setAttribute('aria-pressed', DETAIL); if (RAW) showModel(false); };
+
+let LASTM = null; $('nutzlast').oninput = () => { if (LASTM) showModel(false); };

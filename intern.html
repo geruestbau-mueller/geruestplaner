@@ -64,7 +64,7 @@ select,.cfg input{font:15px Archivo,sans-serif;padding:8px 10px;border:1px solid
 <label>Fahrzeit min (leer = Routenplaner) <input id="pMin" type="number" step="1" placeholder="auto"></label></div>
 <p class="note">Änderungen gelten nur in diesem Browserfenster, bis zum Neuladen.</p></details></section>
 <section><h2>Das muss geklärt werden</h2><ol id="flags"><li class="note">Noch keine Adresse geplant.</li></ol></section>
-<section><h2 id="matTitle">Materialliste</h2><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt und Rux Super 65 zugeordnet (Artikelnummern und Gewichte aus dem Scafom-rux-Bauteilkatalog, Stand 16.12.2026, unverbindliche Richtwerte). Beläge als Stahlbohlen ULTRA 0,29 m, zwei je Feld; Spindeln 0,50 m angenommen.</p></section>
+<section><h2 id="matTitle">Materialliste</h2><p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><label class="note" for="nutzlast">Nutzlast LKW in t</label><input id="nutzlast" type="number" step="0.5" min="0" placeholder="z. B. 6" style="width:90px;flex:0 0 auto;border:1px solid var(--line);min-height:40px;padding:6px 10px"><b id="touren" class="note"></b></p><table id="mat"></table><p class="note">Aus dem 3D-Modell gezählt und Rux Super 65 zugeordnet (Artikelnummern und Gewichte aus dem Scafom-rux-Bauteilkatalog, Stand 16.12.2026, unverbindliche Richtwerte). Beläge als Stahlbohlen ULTRA 0,29 m, zwei je Feld; Spindeln 0,30 m, Unterlage Holzbohle.</p></section>
 <section><h2>Regeln dieser Testversion</h2><ol class="note">
 <li>Wandabstand 0,30 m, Breite 0,65 m, Regelfeld 2,50 m, ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m je Seite. Längere Seiten laufen an den Ecken durch.</li>
 <li>Eine gemeinsame Ebenenteilung im 2-m-Raster für das ganze Haus. Die oberste Lage liegt 1,00 bis 2,00 m (Dachgerüst: bis 1,50 m) unter der Haupttraufe, so verschoben, dass die erste Lage möglichst bei rund 2,40 m über dem tiefsten Geländepunkt des Feldes liegt (nie unter 1,50 m, auf der hohen Seite mindestens 0,50 m Luft). Giebel symmetrisch zum First, ein Feld mittig.</li>
@@ -364,7 +364,7 @@ const GP = (() => {
           if (h > 1.01) {
             if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
             else if (k.gable) { cnt(`Geländerholm ${lab} m (Seitenschutz Ortgang)`, 2); cnt('Geländerpfosten verlängert (Ortgang)', 1); }
-            else { r.kindTop[i].net = true; if (0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt('Schutzwandpfosten 2,00 m', 1); }
+            else { r.kindTop[i].net = true; if (0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt('Schutzwandpfosten 2,00 m', 1); cnt('Geländerpfosten oberste Lage', -1); }
           }
         }
       });
@@ -372,7 +372,7 @@ const GP = (() => {
       // Schutznetz: one continuous net per run section, Endpfosten at both ends of each section
       if (kind === 'dach') { let segs = 0, len = 0, inSeg = false;
         r.fields.forEach((f, i) => { const on = !!(r.kindTop[i] && r.kindTop[i].net); if (on) { len += f; if (!inSeg) segs++; } inSeg = on; });
-        if (segs) { r.netSegs = segs; cnt(`Schutznetz Dachfang (Meter)`, Math.ceil(len)); cnt('Netz-Endpfosten', 2 * segs); cnt('Schutzwandpfosten 2,00 m', segs); } }
+        if (segs) { r.netSegs = segs; cnt(`Schutznetz Dachfang (Meter)`, Math.ceil(len)); cnt('Netz-Endpfosten', 2 * segs); cnt('Schutzwandpfosten 2,00 m', segs); cnt('Geländerpfosten oberste Lage', -segs); } }
       for (let i = 0; i < n; i += 5) if (r.decks[i].length) cnt('Vertikaldiagonale', r.decks[i].length);
       for (let j = 0; j <= n; j += 2) if (r.std[j]) cnt('Gerüsthalter + Ringschraube', Math.max(1, Math.ceil((r.std[j].top - r.std[j].lo) / 4) + 0));
     }
@@ -777,7 +777,7 @@ const RUX = (() => {
   const K = { // Art.-Nr.: [Bezeichnung, Gewicht kg]
     '01525': ['Vertikalrahmen Stahl SUPER 65 0,50 x 0,65 m', 8.2], '01526': ['Vertikalrahmen Stahl SUPER 65 1,00 x 0,65 m', 11.7],
     '01531': ['Vertikalrahmen Stahl SUPER 65 1,50 x 0,65 m', 15.4], '01538': ['Vertikalrahmen Stahl SUPER 65 2,00 x 0,65 m', 18.9],
-    '00358': ['Gewindefußplatte Ø 38 mm 0,50 m', 3.7], '01075': ['Gerüstbohle 45 mm 1,00 x 0,24 m (als Unterlage)', 6.0],
+    '00357': ['Gewindefußplatte Ø 38 mm 0,30 m', 2.8], '01075': ['Gerüstbohle Holz 45 mm 1,00 x 0,24 m (Unterlage)', 6.0],
     '04590': ['Belagbohle Stahl ULTRA 0,65 x 0,29 m', 4.0], '04591': ['Belagbohle Stahl ULTRA 1,00 x 0,29 m', 6.2], '04592': ['Belagbohle Stahl ULTRA 1,50 x 0,29 m', 9.3],
     '04593': ['Belagbohle Stahl ULTRA 2,00 x 0,29 m', 12.4], '04594': ['Belagbohle Stahl ULTRA 2,50 x 0,29 m', 15.7], '04595': ['Belagbohle Stahl ULTRA 3,00 x 0,29 m', 18.3],
     '04741': ['Alu-Leitergangsrahmen Robust mit Leiter 2,50 x 0,58 m', 23.5], '04742': ['Alu-Leitergangsrahmen Robust mit Leiter 3,00 x 0,58 m', 26.0],
@@ -795,7 +795,7 @@ const RUX = (() => {
     if (/^Stellrahmen 2,00/.test(name)) return [['01538', 1]];
     if (/^Ausgleichsrahmen 1,00/.test(name)) return [['01526', 1]];
     if (/^Ausgleichsrahmen 0,50/.test(name)) return [['01525', 1]];
-    if (/^Fußspindel/.test(name)) return [['00358', 1]];
+    if (/^Fußspindel/.test(name)) return [['00357', 1]];
     if (name === 'Unterlagsbohle') return [['01075', 1]];
     if ((m = name.match(/^Durchstiegsbelag (\d,\d\d) m/))) return m[1] === '3,00' ? [['04742', 1]] : m[1] === '2,50' ? [['04741', 1]] : null;
     if ((m = name.match(/^Belag (\d,\d\d) m$/)) && L[m[1]]) return [[belag[L[m[1]]], 2]]; // zwei Bohlen 0,29 m je Feld (Systembreite 0,65 m)
@@ -842,7 +842,8 @@ function showModel(first) {
     const trs = [...$('mat').querySelectorAll('tr')].filter(t => !t.classList.contains('mh'));
     R.rows.forEach((r, i) => { const c = trs[i].cells; c[0].textContent = r.nr; c[1].textContent = r.name; c[1].title = 'aus: ' + r.aus.join(', '); c[2].textContent = r.n; c[3].textContent = kgf(r.n * r.kg); });
     R.eigen.forEach((r, i) => { const c = trs[R.rows.length + i].cells; c[1].textContent = r.name; c[2].textContent = r.n; });
-    trs[trs.length - 1].cells[3].textContent = kgf(R.kg); }
+    trs[trs.length - 1].cells[3].textContent = kgf(R.kg);
+    const nl = +String($('nutzlast').value).replace(',', '.'); $('touren').textContent = nl > 0 ? `${Math.ceil(R.kg / (nl * 1000))} LKW-Fahrt${Math.ceil(R.kg / (nl * 1000)) > 1 ? 'en' : ''} je Richtung bei ${f2(nl)} t Nutzlast (ohne Netze und Gerüsthalter)` : 'Nutzlast eintragen, dann rechnet der Planer die LKW-Fahrten.'; LASTM = model; }
   $('matTitle').textContent = 'Materialliste ' + (kind === 'dach' ? 'Dachgerüst' : 'Malergerüst');
   renderPreis(model);
   $('chips').innerHTML = [['Gerüstlänge', f2(model.len) + ' m'], ['Felder', model.nFields], ['Teile', model.total], ['Traufe', '+' + f2(model.eaveMain) + ' m'], ['Dach', Math.round(model.pitch) + '°']].map(([a, b]) => `<span>${a} <b>${b}</b></span>`).join('');
@@ -907,6 +908,8 @@ async function renderPreis(model) { if (model) LAST = model; if (!LAST || !RAW) 
 
 $('hausAus').onclick = () => { HAUS_AUS = !HAUS_AUS; $('hausAus').setAttribute('aria-pressed', HAUS_AUS); hausZeigen(); };
 $('detail').onclick = () => { DETAIL = !DETAIL; $('detail').setAttribute('aria-pressed', DETAIL); if (RAW) showModel(false); };
+
+let LASTM = null; $('nutzlast').oninput = () => { if (LASTM) showModel(false); };
 
 }
 </script>

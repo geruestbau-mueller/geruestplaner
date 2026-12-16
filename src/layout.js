@@ -287,7 +287,7 @@ const GP = (() => {
           if (h > 1.01) {
             if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
             else if (k.gable) { cnt(`Geländerholm ${lab} m (Seitenschutz Ortgang)`, 2); cnt('Geländerpfosten verlängert (Ortgang)', 1); }
-            else { r.kindTop[i].net = true; if (0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt('Schutzwandpfosten 2,00 m', 1); }
+            else { r.kindTop[i].net = true; if (0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt('Schutzwandpfosten 2,00 m', 1); cnt('Geländerpfosten oberste Lage', -1); }
           }
         }
       });
@@ -295,7 +295,7 @@ const GP = (() => {
       // Schutznetz: one continuous net per run section, Endpfosten at both ends of each section
       if (kind === 'dach') { let segs = 0, len = 0, inSeg = false;
         r.fields.forEach((f, i) => { const on = !!(r.kindTop[i] && r.kindTop[i].net); if (on) { len += f; if (!inSeg) segs++; } inSeg = on; });
-        if (segs) { r.netSegs = segs; cnt(`Schutznetz Dachfang (Meter)`, Math.ceil(len)); cnt('Netz-Endpfosten', 2 * segs); cnt('Schutzwandpfosten 2,00 m', segs); } }
+        if (segs) { r.netSegs = segs; cnt(`Schutznetz Dachfang (Meter)`, Math.ceil(len)); cnt('Netz-Endpfosten', 2 * segs); cnt('Schutzwandpfosten 2,00 m', segs); cnt('Geländerpfosten oberste Lage', -segs); } }
       for (let i = 0; i < n; i += 5) if (r.decks[i].length) cnt('Vertikaldiagonale', r.decks[i].length);
       for (let j = 0; j <= n; j += 2) if (r.std[j]) cnt('Gerüsthalter + Ringschraube', Math.max(1, Math.ceil((r.std[j].top - r.std[j].lo) / 4) + 0));
     }
