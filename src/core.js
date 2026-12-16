@@ -136,7 +136,7 @@ const putzTex = (() => { const c = document.createElement('canvas'); c.width = c
 function stilAnwenden() {
   if (STIL === 'realistisch') { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; scene.children.forEach(l => { if (l.isHemisphereLight) l.intensity = 0.45; if (l.isDirectionalLight) l.intensity = 1.25; }); renderer.outputEncoding = T.sRGBEncoding;
     mat.wall = new T.MeshStandardMaterial({ map: putzTex, roughness: 0.95, side: T.DoubleSide }); mat.nb = new T.MeshStandardMaterial({ map: putzTex, color: 0xe6e1d8, roughness: 0.95, side: T.DoubleSide });
-    mat.steel = M(0xc3c9ce, { metalness: 0.75, roughness: 0.35 }); mat.endpost = mat.steel; mat.trunk = M(0x5a4030, { roughness: 1 }); mat.leaf = M(0x1f4416, { roughness: 0.9 }); mat.leaf2 = M(0x173510, { roughness: 0.9 }); mat.deck = M(0x9e0f1f, { roughness: 0.6 }); mat.toe = M(0x7a0a18); }
+    mat.steel = M(0xc3c9ce, { metalness: 0.75, roughness: 0.35 }); mat.endpost = mat.steel; mat.trunk = M(0x5a4030, { roughness: 1 }); mat.leaf = M(0x2b5a1f, { roughness: 0.9 }); mat.leaf2 = M(0x224a18, { roughness: 0.9 }); mat.deck = M(0x9e0f1f, { roughness: 0.6 }); mat.toe = M(0x7a0a18); }
   if (STIL === 'modell') { mat.wall = M(0xffffff, { side: T.DoubleSide, roughness: 1 }); mat.nb = M(0xf1f1ef, { side: T.DoubleSide, roughness: 1 }); mat.roof = M(0xd9dbdd, { side: T.DoubleSide, roughness: 1 }); mat.nbRoof = M(0xe8e8e6, { side: T.DoubleSide, roughness: 1 });
     mat.steel = M(0x4a5056, { roughness: 0.6 }); mat.endpost = mat.steel; mat.trunk = M(0xcfd3cc); mat.leaf = M(0xc7d4bf, { transparent: true, opacity: 0.85 }); mat.leaf2 = mat.leaf; mat.chim = M(0xcfcfcf); }
 }
@@ -203,7 +203,7 @@ function buildScene(raw, model) {
     if (d.type === 'Gaube') { add(new T.BoxGeometry(w, hb, dd), mat.wall, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); add(new T.BoxGeometry(w + 0.3, 0.15, dd + 0.3), mat.roof, (d.x0 + d.x1) / 2, d.top + 0.07, (d.z0 + d.z1) / 2, root); }
     else add(new T.BoxGeometry(Math.min(w, 0.8), hb, Math.min(dd, 0.8)), mat.chim, (d.x0 + d.x1) / 2, d.base - 0.4 + hb / 2, (d.z0 + d.z1) / 2, root); }
   for (const o of raw.others) building(o, F, roofN, mat.nb, root, null, dopR);
-  for (const [E, N, h] of raw.trees.filter(t => t[2] >= 5).slice(0, 10)) { const [X, Z] = F.loc(E, N); // nur die 10 höchsten Bäume zeichnen (Hinweis „Bäume am Gerüst“ prüft weiter alle) const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
+  for (const [E, N, h] of raw.trees.filter(t => t[2] >= 5).slice(0, 10)) { const [X, Z] = F.loc(E, N); /* nur die 10 höchsten Bäume zeichnen, der Hinweis „Bäume am Gerüst“ prüft weiter alle */ const y = gS(E, N) - F.Z0; const r = Math.min(3.2, h * 0.22);
     add(new T.CylinderGeometry(0.16, 0.24, h * 0.45, 8), mat.trunk, X, y + h * 0.22, Z, root);
     if (STIL === 'realistisch') { let sd = Math.abs(Math.sin(E * 12.9898 + N * 78.233)) * 1e4; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
       for (let k = 0; k < 9; k++) { const a = rnd() * 6.28, d = r * (0.2 + rnd() * 0.55), hy = 0.5 + rnd() * 0.42, rr = r * (0.45 + rnd() * 0.35); const o = add(new T.IcosahedronGeometry(rr, 2), rnd() < 0.5 ? mat.leaf : mat.leaf2, X + Math.cos(a) * d, y + h * hy, Z + Math.sin(a) * d, root); o.scale.y = 0.85; } }
