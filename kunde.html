@@ -597,6 +597,10 @@ const deckTex = (() => { const c = document.createElement('canvas'); c.width = 1
   g.fillStyle = '#b5121f'; g.fillRect(0, 0, 128, 64); g.fillStyle = 'rgba(255,255,255,0.10)'; for (const y of [6, 32, 58]) g.fillRect(0, y - 1, 128, 2);
   g.fillStyle = '#5e0a12'; for (let x = 6; x < 128; x += 16) for (const y of [14, 22, 42, 50]) { g.beginPath(); g.ellipse(x + (y % 16 ? 8 : 0), y, 4.5, 1.6, 0, 0, 6.3); g.fill(); }
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t; })();
+const toeMat = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#a50d25'; g.fillRect(0, 0, 1024, 128); g.fillStyle = '#ffffff'; g.font = '800 70px Archivo, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('GERÜSTBAU MÜLLER', 512, 68); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+  return new T.MeshStandardMaterial({ map: t, roughness: 0.7 }); })();
 const deckDetMat = new T.MeshStandardMaterial({ map: deckTex, metalness: 0.35, roughness: 0.55 });
 const uvScale = (geo, su, sv) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); return geo; };
 const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(150,200,150,0.28)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(40,95,55,0.95)'; g.lineWidth = 2;
@@ -607,6 +611,8 @@ const tube = (len, r) => new T.CylinderGeometry(r, r, len, 8);
 function bar(a, b, m, parent, r = 0.028) { if (DETAIL) r = r >= 0.028 ? 0.0242 : r >= 0.022 ? 0.017 : r; const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz); if (L < 0.01) return; const o = new T.Mesh(tube(L, r), m);
   o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx / L, dy / L, dz / L)); o.castShadow = true; parent.add(o); }
 const add = (geo, m, x, y, z, parent, cast = true) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
+function beam(a, b, w, h, m, parent) { const dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz); if (L < 0.01) return; const o = new T.Mesh(new T.BoxGeometry(L, h, w), m);
+  o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.rotation.y = -Math.atan2(dz, dx); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; }
 function disposeTree(o) { if (!o) return; o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); o.parent && o.parent.remove(o); }
 function building(b, F, roofM, wallM, parent, over, dop) {
   const edges = {}; const key = (p, q) => [p, q].map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).sort().join('|');
@@ -689,7 +695,13 @@ function buildScaffold(model, kind) {
         if (lg.bad) bar([x, lg.gb, z], [x, lg.fb + 0.05, z], mat.warn, kol, 0.05);
         for (let y = st.foot; y < st.top - 0.01; y += 2) bar([x, Math.max(y, lg.fb), z], [x, y + 2, z], mat.steel, lifts[Math.max(0, li(y + 2))]);
         bar([x, st.top, z], [x, st.top + 1, z], mat.steel, lifts[li(st.top)]); }
-      const pi = st.legs[0].p, po = st.legs[1].p; for (const y of st.levels) bar([pi[0], y, pi[1]], [po[0], y, po[1]], mat.steel, lifts[li(y)], 0.03);
+      const pi = st.legs[0].p, po = st.legs[1].p;
+      for (const y of st.levels) { if (!DETAIL) { bar([pi[0], y, pi[1]], [po[0], y, po[1]], mat.steel, lifts[li(y)], 0.03); continue; }
+        const L = lifts[li(y)]; beam([pi[0], y - 0.025, pi[1]], [po[0], y - 0.025, po[1]], 0.05, 0.05, mat.steel, L); // Riegel als U-Profil, Bohlenklauen liegen darauf
+        for (const k of [0.25, 0.75]) { const q = [pi[0] + (po[0] - pi[0]) * k, pi[1] + (po[1] - pi[1]) * k]; add(new T.CylinderGeometry(0.008, 0.008, 0.06, 6), mat.claw, q[0], y + 0.03, q[1], L, false); }
+        const dx = po[0] - pi[0], dz = po[1] - pi[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w;
+        for (const h of [0.5, 1.0]) { const k = add(new T.CylinderGeometry(0.009, 0.009, 0.07, 6), mat.claw, po[0] + ux * 0.045, y + h, po[1] + uz * 0.045, L, false); k.rotation.z = Math.PI / 2; k.rotation.y = -Math.atan2(uz, ux); } }
+      if (DETAIL) for (const q of [pi, po]) bar([q[0], st.top, q[1]], [q[0], st.top + 0.22, q[1]], mat.claw, lifts[li(st.top)], 0.019);
       if (DETAIL) { const dx = po[0] - pi[0], dz = po[1] - pi[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w;
         for (const y of st.levels) { const L = lifts[li(y)]; bar([pi[0], y - 0.32, pi[1]], [pi[0] + ux * 0.16, y, pi[1] + uz * 0.16], mat.steel, L, 0.014); bar([po[0], y - 0.32, po[1]], [po[0] - ux * 0.16, y, po[1] - uz * 0.16], mat.steel, L, 0.014);
           const lo = st.levels[0]; if (y > lo + 0.01 || st.foot < y - 1.99) { for (const q of [pi, po]) add(new T.CylinderGeometry(0.034, 0.034, 0.09, 10), mat.claw, q[0], y - 2 + 0.05, q[1], L, false); } }
@@ -705,11 +717,18 @@ function buildScaffold(model, kind) {
         else { const d = add(new T.BoxGeometry(f - 0.04, 0.06, 0.62), lead ? mat.hatch : mat.deck, cx, y + 0.03, cz, L); d.rotation.y = -ang; }
         if (r.blocked[i]) { const o = add(new T.BoxGeometry(f, 0.08, 0.66), mat.warn, cx, y + 0.045, cz, kol); o.rotation.y = -ang; }
         const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95); for (const h of [0.5, 1.0]) bar([p0[0], y + h, p0[1]], [p1[0], y + h, p1[1]], mat.steel, L, 0.022);
-        const [tx, tz] = pAt(am, 0.93); const tb = add(new T.BoxGeometry(f - 0.04, 0.15, 0.03), mat.toe, tx, y + 0.135, tz, L); tb.rotation.y = -ang;
+        if (DETAIL) for (const h of [0.5, 1.0]) for (const [aa, sg] of [[a0, 1], [a1, -1]]) { const q = pAt(aa + sg * 0.05, 0.99); const pl = add(new T.BoxGeometry(0.09, 0.045, 0.01), mat.steel, q[0], y + h, q[1], L, false); pl.rotation.y = -ang; }
+        const [tx, tz] = pAt(am, 0.93); const outZ = (-Math.sin(ang)) * e.n[0] + Math.cos(ang) * e.n[1] > 0, tms = [mat.toe, mat.toe, mat.toe, mat.toe, outZ ? toeMat : mat.toe, outZ ? mat.toe : toeMat]; const tb = add(uvScale(new T.BoxGeometry(f - 0.04, 0.15, 0.03), Math.max(1, Math.round((f - 0.04) / 1.2)), 1), tms, tx, y + 0.135, tz, L); tb.rotation.y = -ang;
         if (lead) { const l0 = pAt(a0 + 0.55, 0.625), l1 = pAt(a0 + 1.6, 0.625); for (const sg of [-0.18, 0.18]) { const o0 = [l0[0] + e.n[0] * sg, l0[1] + e.n[1] * sg], o1 = [l1[0] + e.n[0] * sg, l1[1] + e.n[1] * sg]; bar([o0[0], y - 1.95, o0[1]], [o1[0], y - 0.02, o1[1]], mat.ladder, L, 0.02); } }
         for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if ((jj < 0 && r.joinStart && r.joinStart.has(y)) || (jj >= n && r.joinEnd && r.joinEnd.has(y))) continue; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
       if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const kons = r.kindTop[i].kons, off = kons ? 1.31 : 0.95; const p0 = pAt(a0, off), p1 = pAt(a1, off), pm = pAt(am, off + 0.01);
-        if (kons) { const [kx, kz] = pAt(am, 1.13); const kd = add(new T.BoxGeometry(f - 0.04, 0.06, 0.34), mat.deck, kx, top + 0.03, kz, L); kd.rotation.y = -ang; for (const a of [a0, a1]) { const q0 = pAt(a, 0.95), q1 = pAt(a, 1.31); bar([q0[0], top - 0.5, q0[1]], [q1[0], top, q1[1]], mat.steel, L, 0.025); bar([q0[0], top, q0[1]], [q1[0], top, q1[1]], mat.steel, L, 0.025); } }
+        if (kons && DETAIL) { const [kx, kz] = pAt(am, 1.13); const kd = add(uvScale(new T.BoxGeometry(f - 0.06, 0.045, 0.29), (f - 0.06) / 0.5, 1), deckDetMat, kx, top + 0.0375, kz, L); kd.rotation.y = -ang;
+          for (const a of [a0, a1]) { const q0 = pAt(a, 0.95), q1 = pAt(a, 1.30), qm = pAt(a, 1.27);
+            beam([q0[0], top - 0.025, q0[1]], [q1[0], top - 0.025, q1[1]], 0.045, 0.05, mat.steel, L); // Konsolarm
+            bar([q0[0], top - 0.42, q0[1]], [qm[0], top - 0.05, qm[1]], mat.steel, L, 0.017); // Strebe
+            for (const yy of [top - 0.02, top - 0.42]) add(new T.BoxGeometry(0.09, 0.07, 0.09), mat.claw, q0[0], yy, q0[1], L, false); // Kupplungen am Ständer
+            bar([q1[0], top, q1[1]], [q1[0], top + 0.18, q1[1]], mat.claw, L, 0.019); } } // Stutzen
+        else if (kons) { const [kx, kz] = pAt(am, 1.13); const kd = add(new T.BoxGeometry(f - 0.04, 0.06, 0.34), mat.deck, kx, top + 0.03, kz, L); kd.rotation.y = -ang; for (const a of [a0, a1]) { const q0 = pAt(a, 0.95), q1 = pAt(a, 1.31); bar([q0[0], top - 0.5, q0[1]], [q1[0], top, q1[1]], mat.steel, L, 0.025); bar([q0[0], top, q0[1]], [q1[0], top, q1[1]], mat.steel, L, 0.025); } }
         for (const q of [p0, p1]) bar([q[0], kons ? top : top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
         if (!r.kindTop[i].net) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }
         bar([p0[0], top + 0.15, p0[1]], [p1[0], top + 0.15, p1[1]], mat.steel, L, 0.02); } });
