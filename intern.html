@@ -64,7 +64,8 @@ ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);fon
 const GP = (() => {
   const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c; } return c; };
   const f2 = v => v.toFixed(2).replace('.', ',');
-  let RULE = 'min'; const TREPPE = false; // Treppenturm: vorerst aus (Entscheidung 16.12.2026) const setRule = r => { RULE = r; };
+  let RULE = 'min'; const setRule = r => { RULE = r; };
+  const TREPPE = false; // Treppenturm: vorerst aus (Entscheidung 16.12.2026)
   const OVER = { eave: 0.50, verge: 0.50 }, MIN_GAP = 0.30, FIRST_MIN = 1.5, FIRST_TARGET = 2.4;
   const COMPASS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
@@ -290,7 +291,7 @@ const GP = (() => {
         run.decks.push(ds); run.blocked.push(blk); run.kindTop.push({ gable, rmax, rmin });
       });
       if (sym) { const n = run.decks.length; for (let i = 0; i < Math.floor(n / 2); i++) { const j = n - 1 - i, hi = y => y > TOP + 0.01, both = y => run.decks[i].some(z => Math.abs(z - y) < 0.01) && run.decks[j].some(z => Math.abs(z - y) < 0.01); if (!run.blocked[i] && !run.blocked[j]) { run.decks[i] = run.decks[i].filter(y => !hi(y) || both(y)); run.decks[j] = run.decks[j].filter(y => !hi(y) || both(y)); } } }
-      run.leiter = (e === longest && fl.length >= 3) ? 1 : null;
+      { const li = [1, 2, 3, 0].find(i => i < fl.length && fl[i] >= 2.5 && !run.blocked[i] && run.decks[i].length); run.leiter = (e === longest && fl.length >= 3 && li !== undefined) ? li : null; }
       runs.push(run);
     }
     // external stair tower (Treppenturm 2,50 × 1,30 m) on the longest run with a free 2,50 m field; replaces the Leitergang
