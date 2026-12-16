@@ -124,6 +124,31 @@ const GP = (() => {
     const arr = Array(best.n).fill(2.5); if (best.p) arr.splice(Math.min(1, arr.length), 0, best.p); return arr;
   }
 
+  // outer outline of all ground parts (parts share edges; split at T-junctions, drop shared segments, chain the rest)
+  function outline(grounds) {
+    const ringArea = r => { let A = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; A += a[0] * b[1] - b[0] * a[1]; } return A / 2; };
+    const rings = grounds.map(g => { let r = g.map(p => [p[0], p[1]]); const f = r[0], l = r[r.length - 1]; if (Math.hypot(f[0] - l[0], f[1] - l[1]) < 0.01) r = r.slice(0, -1); if (ringArea(r) < 0) r.reverse(); return r; }).filter(r => r.length >= 3);
+    if (rings.length < 2) return rings[0] || null;
+    const pts = rings.flat(), segs = [];
+    for (const r of rings) for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, cut = [0, L];
+      for (const p of pts) { const t = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy; if (t <= 0.03 || t >= L - 0.03) continue; const d = Math.abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux); if (d < 0.05) cut.push(t); }
+      cut.sort((x, y) => x - y); for (let k = 0; k < cut.length - 1; k++) if (cut[k + 1] - cut[k] > 0.03) segs.push([[a[0] + ux * cut[k], a[1] + uy * cut[k]], [a[0] + ux * cut[k + 1], a[1] + uy * cut[k + 1]]]);
+    }
+    const key = p => Math.round(p[0] * 20) + ',' + Math.round(p[1] * 20), ukey = s => [key(s[0]), key(s[1])].sort().join('|'), cnt = {};
+    for (const s of segs) cnt[ukey(s)] = (cnt[ukey(s)] || 0) + 1;
+    const outer = segs.filter(s => cnt[ukey(s)] === 1), from = {};
+    for (const s of outer) (from[key(s[0])] = from[key(s[0])] || []).push(s);
+    const used = new Set(), out = [];
+    for (const s0 of outer) { if (used.has(s0)) continue; const ring = []; let s = s0, guard = 0;
+      while (s && !used.has(s) && guard++ < 5000) { used.add(s); ring.push(s[0]); s = (from[key(s[1])] || []).find(x => !used.has(x)); }
+      if (ring.length >= 3) out.push(ring); }
+    if (!out.length) return null;
+    const best = out.reduce((a, r) => (Math.abs(ringArea(r)) > Math.abs(ringArea(a)) ? r : a));
+    return best;
+  }
+
   function layout(raw, kind) {
     const F = frameFrom(raw), Z0 = F.Z0;
     const gS = sampler(raw.dgm);
@@ -134,7 +159,10 @@ const GP = (() => {
     const roofP = roofs.map(r => ({ poly: r.map(p => [p[0], p[1]]), y: planeOf(r) }));
     const roofAt = (X, Z) => { let m = null; for (const r of roofP) if (inPoly(X, Z, r.poly)) { const y = r.y(X, Z); if (m === null || y > m) m = y; } return m; };
     const others = raw.others.map(o => o.ground.map(p => F.loc(p[0], p[1])));
-    let fp = simplify(T.ground.map(p => F.loc(p[0], p[1]))); if (fp.length < 3) throw new Error('Grundriss zu klein oder unklar.');
+    const areaW = r => { let A = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; A += a[0] * b[1] - b[0] * a[1]; } return Math.abs(A / 2); };
+    let outl = T.grounds && T.grounds.length > 1 ? outline(T.grounds) : null;
+    if (!outl || areaW(outl) < areaW(T.ground) * 0.98) outl = T.ground;
+    let fp = simplify(outl.map(p => F.loc(p[0], p[1]))); if (fp.length < 3) throw new Error('Grundriss zu klein oder unklar.');
     // orientation: make outward normal = (dz,-dx) by ensuring counter-clockwise in X/Z sense
     let area = 0; for (let i = 0; i < fp.length; i++) { const a = fp[i], b = fp[(i + 1) % fp.length]; area += a[0] * b[1] - b[0] * a[1]; }
     if (area < 0) fp.reverse();
@@ -145,6 +173,9 @@ const GP = (() => {
     const roofLine = (e, s) => { const ss = Math.min(Math.max(s, 0.1), e.L - 0.1); const X = e.a[0] + e.u[0] * ss - e.n[0] * 0.15, Z = e.a[1] + e.u[1] * ss - e.n[1] * 0.15; return roofAt(X, Z); };
     for (const e of edges) { const r = []; for (let k = 0; k <= 8; k++) { const v = roofLine(e, e.L * k / 8); if (v !== null) r.push(v); } e.rmin = r.length ? Math.min(...r) : null; e.rmax = r.length ? Math.max(...r) : null; }
     const main = edges.reduce((a, e) => (e.rmin !== null && e.L > a.L ? e : a), { L: 0 });
+    // pitch estimate; flat roof = roof type 1000 or under 5°
+    let pitch = 0; for (const r of roofs) { if (r.length < 3) continue; const pl = planeOf(r); const gx = pl(1, 0) - pl(0, 0), gz = pl(0, 1) - pl(0, 0); const ang = Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; if (ang < 75) pitch = Math.max(pitch, ang); }
+    const flat = T.roofType === '1000' || pitch < 5;
     const allR = roofs.flat().map(p => p[2]); const ridge = Math.max(...allR);
     const eaveMain = main.rmin ?? (ridge * 0.7);
     const TOP = eaveMain - 1.0;
@@ -217,30 +248,32 @@ const GP = (() => {
         });
         if (kind === 'dach' && r.decks[i].length) {
           const top = Math.max(...r.decks[i]); const k = r.kindTop[i];
-          const h = k.gable ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h;
-          if (h > 1.01) { cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
+          const h = (k.gable || flat) ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat;
+          if (h > 1.01) {
+            if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
+            else { cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
+          }
         }
       });
       for (let i = 0; i < n; i += 5) if (r.decks[i].length) cnt('Vertikaldiagonale', r.decks[i].length);
       for (let j = 0; j <= n; j += 2) if (r.std[j]) cnt('Gerüsthalter + Ringschraube', Math.max(1, Math.ceil((r.std[j].top - r.std[j].lo) / 4) + 0));
     }
-    // pitch estimate
-    let pitch = 0; for (const r of roofs) { if (r.length < 3) continue; const pl = planeOf(r); const gx = pl(1, 0) - pl(0, 0), gz = pl(0, 1) - pl(0, 0); const ang = Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI; if (ang < 75) pitch = Math.max(pitch, ang); }
     // flags
     if (raw.dist > 0.5) flags.push(['Adresspunkt neben dem Gebäude', `Der Adresspunkt liegt ${Math.round(raw.dist)} m neben dem Gebäude. Ich habe das nächste Gebäude genommen (${f2(T.h || 0)} m hoch). Bei Gewerbegrundstücken mit mehreren Gebäuden bitte prüfen, ob es das richtige ist.`]);
-    if (raw.parts > 1) flags.push(['Mehrteiliges Gebäude', `Das Gebäude besteht im Modell aus ${raw.parts} Teilen. Eingerüstet ist der größte Teil.`]);
+    if (raw.parts > 1) flags.push(['Mehrteiliges Gebäude', `Das Gebäude besteht im Modell aus ${raw.parts} Teilen. Eingerüstet ist der gemeinsame Außenumriss. Wo ein höherer Teil über einen niedrigeren hinausragt, ist innen nicht eingerüstet: vor Ort prüfen.`]);
     if (collisions) flags.push(['Hindernis im Gerüststreifen', `${collisions} Felder stoßen an ein Nebengebäude oder eine Gebäudeecke (violett). Dort braucht es eine Lösung vor Ort: Garagendach, Konsole oder Überbrückung.`]);
     flags.push(['Gelände', `Rund ums Haus liegt das Gelände zwischen ${f2(gmin0)} und ${f2(gmax0)} m über dem Gebäudesockel. ${ausgl} Stielpaare stehen auf zusätzlichen Rahmen. ${longSp ? longSp + ' Spindeln liegen außerhalb 0 bis 0,60 m (violett).' : 'Alle Spindeln zwischen 0 und 0,60 m.'}`]);
     if (raw.trees) { const near = raw.trees.filter(t => runs.some(r => r.bnd.some((s, j) => { const p = pAt(r.e, s, 1.0); const [X, Z] = F.loc(t[0], t[1]); return Math.hypot(X - p[0], Z - p[1]) < 2.0; }))).length; if (near) flags.push(['Bäume am Gerüst', `${near} Bäume oder hohe Sträucher stehen weniger als 2 m vom Gerüst entfernt.`]); }
-    if (kind === 'dach') {
+    if (kind === 'dach' && flat) flags.push(['Flachdach', 'Flachdach: umlaufend Seitenschutz bis 1,00 m über die Dachkante, keine Schutzwand. Ist eine Attika von mindestens 1,00 m vorhanden, kann er entfallen: vor Ort prüfen.']);
+    if (kind === 'dach' && !flat) {
       flags.push(['Dachfanggerüst', pitch > 20 ? `Dachneigung rund ${Math.round(pitch)}°, also über 20°: Schutzwand an der Traufe ist Pflicht. Oberste Lage 1,00 m unter der Traufe.` : `Dachneigung rund ${Math.round(pitch)}°: unter 20° genügt Seitenschutz, die Schutzwand ist hier trotzdem eingezeichnet.`]);
       flags.push(['Abstand Schutzwand zur Traufkante', 'Der Dachüberstand steht nicht in den Daten. Abstand vor Ort messen und bei Bedarf außen Konsolen setzen.']);
     }
     flags.push(['Nicht in den Daten', 'Fenster, Türen, Balkone, Vordächer, Markisen, Terrassen und Gauben stehen nicht im Gebäudemodell. Sie kommen aus Fotos oder dem Ortstermin.']);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
+    return { F, runs, counts, total, flags, TOP, eaveMain, ridge, pitch, flat, ground, roofs, others, fp, len: runs.reduce((a, r) => a + (r.bnd[r.bnd.length - 1] - r.bnd[0]), 0), nFields: runs.reduce((a, r) => a + r.fields.length, 0), pAt };
   }
-  return { layout, sampler, frameFrom, inPoly, f2 };
+  return { layout, outline, sampler, frameFrom, inPoly, f2 };
 })();
 
 
@@ -326,14 +359,20 @@ async function fetchRaw(address, log, picked) {
   step('Gelände und Oberfläche', `${n} × ${n} m`);
   let dop = null;
   try { const u = `https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&CRS=EPSG:25832&BBOX=${x0},${y0},${x0 + n},${y0 + n}&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg`;
-    const blob = await (await fetch(u)).blob(); dop = { url: URL.createObjectURL(blob), x0, y0, n }; step('Luftbild geladen'); } catch (e) { step('Luftbild fehlt'); }
+    const blob = await (await fetch(u)).blob(); dop = { url: URL.createObjectURL(blob), x0, y0, n };
+    try { const bmp = await createImageBitmap(blob), S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, S, S); dop.px = cx.getImageData(0, 0, S, S).data; dop.S = S; } catch (e) { }
+    step('Luftbild geladen'); } catch (e) { step('Luftbild fehlt'); }
+  // greenness of the aerial photo around a point (excess green, ~1.5 m radius); null if no photo
+  const green = (Ex, Ny) => { if (!dop || !dop.px) return null; const S = dop.S, k = S / n, ci = (Ex - x0) * k, cj = (y0 + n - Ny) * k, r = Math.max(1, Math.round(1.5 * k)); let s = 0, c = 0;
+    for (let j = Math.round(cj) - r; j <= Math.round(cj) + r; j++) for (let i = Math.round(ci) - r; i <= Math.round(ci) + r; i++) { if (i < 0 || j < 0 || i >= S || j >= S) continue; const q = (j * S + i) * 4, R = dop.px[q], G = dop.px[q + 1], B = dop.px[q + 2]; s += (2 * G - R - B) / (R + G + B + 1); c++; }
+    return c ? s / c : null; };
   // trees: surface higher than 3.5 m above terrain, outside buildings, local maxima
   const blds = [target, ...tl.buildings.filter(b => Math.abs(b.cx - target.cx) < half + 20 && Math.abs(b.cy - target.cy) < half + 20)];
   const W = dgm.w, H = dgm.h, cand = [];
   for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) { const h = dom.f[j * W + i] - dgm.f[j * W + i]; if (h < 3.5) continue;
     let peak = true; for (let dj = -2; dj <= 2 && peak; dj++) for (let di = -2; di <= 2; di++) { if ((dom.f[(j + dj) * W + i + di] - dgm.f[(j + dj) * W + i + di]) > h) { peak = false; break; } }
     if (!peak) continue; const Ex = x0 + (i + 0.5) * dgm.cell, Ny = y0 + n - (j + 0.5) * dgm.cell;
-    if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; cand.push([Ex, Ny, h]); }
+    if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
   const total = (performance.now() - t0) / 1000;
   return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
@@ -434,6 +473,7 @@ function buildScaffold(model, kind) {
         for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
       if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95), pm = pAt(am, 0.96);
         for (const q of [p0, p1]) bar([q[0], top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
+        if (r.kindTop[i].flat) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }
         const pl = new T.Mesh(netGeo(f - 0.05, h - 0.2), netMat); pl.position.set(pm[0], top + 0.1 + (h - 0.2) / 2, pm[1]); pl.rotation.y = -ang; L.add(pl); } });
     for (let i = 0; i < n; i += 5) { const ds = r.decks[i]; for (const y of ds) { const a = pAt(r.bnd[i], 0.95), b = pAt(r.bnd[i + 1], 0.95); bar([a[0], y - 2, a[1]], [b[0], y, b[1]], mat.steel, lifts[li(y)], 0.024); } }
     if (n >= 2 && r.decks.some(d => d.length)) { const mid = pAt((r.bnd[0] + r.bnd[n]) / 2, 2.2); tags.push({ p: [mid[0], Math.max(...r.decks.flat()) + 1.8, mid[1]], t: r.name, c: '' }); }

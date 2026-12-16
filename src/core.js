@@ -77,14 +77,20 @@ async function fetchRaw(address, log, picked) {
   step('Gelände und Oberfläche', `${n} × ${n} m`);
   let dop = null;
   try { const u = `https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=nw_dop_rgb&STYLES=&CRS=EPSG:25832&BBOX=${x0},${y0},${x0 + n},${y0 + n}&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg`;
-    const blob = await (await fetch(u)).blob(); dop = { url: URL.createObjectURL(blob), x0, y0, n }; step('Luftbild geladen'); } catch (e) { step('Luftbild fehlt'); }
+    const blob = await (await fetch(u)).blob(); dop = { url: URL.createObjectURL(blob), x0, y0, n };
+    try { const bmp = await createImageBitmap(blob), S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, S, S); dop.px = cx.getImageData(0, 0, S, S).data; dop.S = S; } catch (e) { }
+    step('Luftbild geladen'); } catch (e) { step('Luftbild fehlt'); }
+  // greenness of the aerial photo around a point (excess green, ~1.5 m radius); null if no photo
+  const green = (Ex, Ny) => { if (!dop || !dop.px) return null; const S = dop.S, k = S / n, ci = (Ex - x0) * k, cj = (y0 + n - Ny) * k, r = Math.max(1, Math.round(1.5 * k)); let s = 0, c = 0;
+    for (let j = Math.round(cj) - r; j <= Math.round(cj) + r; j++) for (let i = Math.round(ci) - r; i <= Math.round(ci) + r; i++) { if (i < 0 || j < 0 || i >= S || j >= S) continue; const q = (j * S + i) * 4, R = dop.px[q], G = dop.px[q + 1], B = dop.px[q + 2]; s += (2 * G - R - B) / (R + G + B + 1); c++; }
+    return c ? s / c : null; };
   // trees: surface higher than 3.5 m above terrain, outside buildings, local maxima
   const blds = [target, ...tl.buildings.filter(b => Math.abs(b.cx - target.cx) < half + 20 && Math.abs(b.cy - target.cy) < half + 20)];
   const W = dgm.w, H = dgm.h, cand = [];
   for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) { const h = dom.f[j * W + i] - dgm.f[j * W + i]; if (h < 3.5) continue;
     let peak = true; for (let dj = -2; dj <= 2 && peak; dj++) for (let di = -2; di <= 2; di++) { if ((dom.f[(j + dj) * W + i + di] - dgm.f[(j + dj) * W + i + di]) > h) { peak = false; break; } }
     if (!peak) continue; const Ex = x0 + (i + 0.5) * dgm.cell, Ny = y0 + n - (j + 0.5) * dgm.cell;
-    if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; cand.push([Ex, Ny, h]); }
+    if (blds.some(b => b.grounds.some(gr => inP(Ex, Ny, gr)))) continue; const gv = green(Ex, Ny); if (gv !== null && gv < 0.06) continue; cand.push([Ex, Ny, h]); }
   cand.sort((a, b) => b[2] - a[2]); const trees = []; for (const c of cand) { if (trees.every(t => Math.hypot(t[0] - c[0], t[1] - c[1]) > 3)) trees.push(c); if (trees.length >= 30) break; }
   const total = (performance.now() - t0) / 1000;
   return { address, display: g[0].display_name, point: [E, N], target, others, dgm, dom, dop, trees, dist, parts: target.parts, total, nearEdge: (E % 1000 < 45 || E % 1000 > 955 || N % 1000 < 45 || N % 1000 > 955) };
@@ -185,6 +191,7 @@ function buildScaffold(model, kind) {
         for (const [jj, aa] of [[i - 1, a0], [i + 1, a1]]) { const nb = r.decks[jj]; if (!nb || !nb.includes(y)) { const e0 = pAt(aa, 0.30), e1 = pAt(aa, 0.95); for (const h of [0.5, 1.0]) bar([e0[0], y + h, e0[1]], [e1[0], y + h, e1[1]], mat.steel, L, 0.02); } } });
       if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const p0 = pAt(a0, 0.95), p1 = pAt(a1, 0.95), pm = pAt(am, 0.96);
         for (const q of [p0, p1]) bar([q[0], top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
+        if (r.kindTop[i].flat) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }
         const pl = new T.Mesh(netGeo(f - 0.05, h - 0.2), netMat); pl.position.set(pm[0], top + 0.1 + (h - 0.2) / 2, pm[1]); pl.rotation.y = -ang; L.add(pl); } });
     for (let i = 0; i < n; i += 5) { const ds = r.decks[i]; for (const y of ds) { const a = pAt(r.bnd[i], 0.95), b = pAt(r.bnd[i + 1], 0.95); bar([a[0], y - 2, a[1]], [b[0], y, b[1]], mat.steel, lifts[li(y)], 0.024); } }
     if (n >= 2 && r.decks.some(d => d.length)) { const mid = pAt((r.bnd[0] + r.bnd[n]) / 2, 2.2); tags.push({ p: [mid[0], Math.max(...r.decks.flat()) + 1.8, mid[1]], t: r.name, c: '' }); }

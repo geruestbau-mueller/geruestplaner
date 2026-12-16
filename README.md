@@ -37,7 +37,9 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 - Rux Super 65: Wandabstand 0,30 m, Regelfeld 2,50 m, je Seite ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m; längere Seiten laufen an den Ecken durch.
 - Malergerüst: alle 2 m eine Lage, ein gemeinsames Ebenenraster fürs ganze Haus, oberste Lage 1,00 m unter der Haupttraufe, Giebel treppen ab.
 - Hang: Ausgleich mit Rahmen 2,00 m bzw. Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0–0,60 m.
-- Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz am Ortgang bis 1,00 m über Dachlinie.
+- Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz am Ortgang bis 1,00 m über Dachlinie. Flachdach (roofType 1000 oder < 5°): umlaufend Seitenschutz bis 1,00 m über Dachkante, keine Schutzwand.
+- Mehrteilige Gebäude: eingerüstet wird der gemeinsame Außenumriss aller Gebäudeteile (`GP.outline`).
+- Bäume: Spitze im Oberflächenmodell > 3,5 m über Gelände **und** grün im Luftbild (Excess Green ≥ 0,06). Filtert Materialstapel, Regale, Kräne.
 - Photovoltaik: Gerüst mit Fangnetz nur an der vom Kunden gewählten Traufseite (Aufstieg und Ortgang noch offen).
 
 ## Bekannte Lücken / Ideen für Mike

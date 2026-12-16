@@ -48,6 +48,7 @@ $('f').onsubmit = async ev => { ev.preventDefault(); const a = inp.value.trim();
       ['Traufhöhe', 'ca. ' + f2(m.eaveMain) + ' m'], ['Gebäudehöhe', 'ca. ' + f2(RAW.target.h || 0) + ' m']];
     $('facts').innerHTML = facts.map(() => '<dt></dt><dd></dd>').join('');
     [...$('facts').children].forEach((el, i) => el.textContent = facts[i >> 1][i & 1]);
+    document.querySelector('[data-k=dach] span').textContent = MODEL.dach.flat ? 'Abdichtung, Attika, Lichtkuppeln, mit Seitenschutz an der Dachkante' : 'Dacheindeckung, Dachrinne, Schornstein, mit Fangnetz an der Traufe';
     $('adr2').textContent = RAW.display; $('adr3').textContent = RAW.display;
     spinning = true; $('spin').setAttribute('aria-pressed', 'true'); $('load').hidden = true; show('s2');
   } catch (e) { $('app').hidden = true; $('s1').hidden = false; $('err').textContent = e.message + ' Bitte prüfen Sie die Adresse.'; $('err').hidden = false; }
@@ -78,7 +79,7 @@ function render() {
   if (!model) return;
   buildScaffold(model, kind); grow();
   const len = model.runs.reduce((a, r) => a + r.fields.reduce((x, y) => x + y, 0), 0), top = Math.max(...model.runs.flatMap(r => r.decks.flat()), 0);
-  const what = opt === 'maler' ? 'Fassadengerüst rund ums Haus' : opt === 'dach' ? 'Dachgerüst mit Fangnetz an der Traufe' : 'Gerüst mit Fangnetz an der Modulseite' + (pvSides.size > 1 ? 'n' : '');
+  const what = opt === 'maler' ? 'Fassadengerüst rund ums Haus' : opt === 'dach' ? (MODEL.dach.flat ? 'Dachgerüst mit Seitenschutz an der Dachkante' : 'Dachgerüst mit Fangnetz an der Traufe') : 'Gerüst mit Fangnetz an der Modulseite' + (pvSides.size > 1 ? 'n' : '');
   $('sumTxt').innerHTML = '<b></b><p class="note" style="margin:4px 0 0"></p>';
   $('sumTxt').firstChild.textContent = what;
   $('sumTxt').lastChild.textContent = `Gerüstlänge ca. ${f2(len)} m, oberste Arbeitsebene ca. ${f2(top)} m. Genaue Planung nach Ihrer Anfrage durch unseren Bauleiter.`;
