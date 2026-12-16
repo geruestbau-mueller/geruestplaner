@@ -54,7 +54,7 @@ ol{padding-left:1.2em;margin:0}li{margin-bottom:10px}.flag{color:var(--warn);fon
 <li>Wandabstand 0,30 m, Breite 0,65 m, Regelfeld 2,50 m, ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m je Seite. Längere Seiten laufen an den Ecken durch.</li>
 <li>Eine gemeinsame Ebenenteilung im 2-m-Raster für das ganze Haus. Die oberste Lage liegt 1,00 bis 1,50 m unter der Haupttraufe, so verschoben, dass die erste Lage möglichst bei rund 2,40 m über dem tiefsten Geländepunkt des Feldes liegt (nie unter 1,50 m, auf der hohen Seite mindestens 0,50 m Luft). Giebel symmetrisch zum First, ein Feld mittig.</li>
 <li>Hang: unten Rahmen 2,00 m oder Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0 bis 0,60 m.</li>
-<li>Dachgerüst: Dachüberstand 0,50 m angenommen, Abstand Traufkante–Schutzwand mindestens 0,30 m (sonst Konsole). Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz 1,00 m über die Dachlinie am Ortgang.</li>
+<li>Dachgerüst: Dachüberstand 0,50 m angenommen, Abstand Traufkante–Schutzwand mindestens 0,30 m (sonst Konsole). Schutzwand 2,00 m an den Traufen mit durchgehendem Schutznetz, Schutzwandpfosten an jedem Stiel und Netz-Endpfosten an den Enden. Am Ortgang Seitenschutz als Geländer bis 1,00 m über die Dachlinie.</li>
 <li>Nur NRW. Datenquellen: Adresse OpenStreetMap, Gebäude, Gelände, Oberfläche und Luftbild Geobasis NRW (Datenlizenz Deutschland Zero 2.0).</li></ol></section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -328,11 +328,16 @@ const GP = (() => {
           const h = (k.gable || flat) ? Math.max(1.0, Math.min(3.0, k.rmax + 1.0 - top)) : 2.0; r.kindTop[i].guard = h; r.kindTop[i].flat = flat; r.kindTop[i].kons = !k.gable && !flat && 0.95 - OV.eave < MIN_GAP;
           if (h > 1.01) {
             if (flat) { cnt(`Geländerholm ${lab} m (Seitenschutz Dachkante)`, 2); cnt('Geländerpfosten verlängert (Dachkante)', 1); }
-            else { if (!k.gable && 0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(k.gable ? `Seitenschutznetz Ortgang ${lab} m` : `Dachfangnetz ${lab} m (Schutzwand)`); cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt(k.gable ? 'Geländerpfosten verlängert (Ortgang)' : 'Schutzwandstütze 2,00 m', 1); }
+            else if (k.gable) { cnt(`Geländerholm ${lab} m (Seitenschutz Ortgang)`, 2); cnt('Geländerpfosten verlängert (Ortgang)', 1); }
+            else { r.kindTop[i].net = true; if (0.95 - OV.eave < MIN_GAP) { cnt('Konsole 0,36 m (außen, Schutzwand)', 1); r.hasKons = true; } cnt(`Geländerholm ${lab} m (Schutzwand oben)`); cnt('Schutzwandpfosten 2,00 m', 1); }
           }
         }
       });
       if (r.hasKons) cnt('Konsole 0,36 m (außen, Schutzwand)', 1);
+      // Schutznetz: one continuous net per run section, Endpfosten at both ends of each section
+      if (kind === 'dach') { let segs = 0, len = 0, inSeg = false;
+        r.fields.forEach((f, i) => { const on = !!(r.kindTop[i] && r.kindTop[i].net); if (on) { len += f; if (!inSeg) segs++; } inSeg = on; });
+        if (segs) { r.netSegs = segs; cnt(`Schutznetz Dachfang (Meter)`, Math.ceil(len)); cnt('Netz-Endpfosten', 2 * segs); cnt('Schutzwandpfosten 2,00 m', segs); } }
       for (let i = 0; i < n; i += 5) if (r.decks[i].length) cnt('Vertikaldiagonale', r.decks[i].length);
       for (let j = 0; j <= n; j += 2) if (r.std[j]) cnt('Gerüsthalter + Ringschraube', Math.max(1, Math.ceil((r.std[j].top - r.std[j].lo) / 4) + 0));
     }
@@ -483,10 +488,10 @@ let tween = null, spinning = false;
 const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
 const mat = { wall: M(0xf3efe6, { side: T.DoubleSide }), nb: M(0xe4e1da, { side: T.DoubleSide }), nbRoof: M(0x8d7a70, { side: T.DoubleSide }), roof: M(0x50565c, { side: T.DoubleSide }),
   steel: M(0x9aa3ab, { metalness: 0.55, roughness: 0.42 }), deck: M(0xc8102e, { roughness: 0.6 }), toe: M(0xa50d25), hatch: M(0x3b4650), ladder: M(0xffc400), anchor: M(0x2f6fd0), warn: M(0x8a3ffc, { emissive: 0x2a0a60 }),
-  chim: M(0x8a4b3c), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
-const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.strokeStyle = 'rgba(28,40,32,0.95)'; g.lineWidth = 2;
+  chim: M(0x8a4b3c), endpost: M(0x5d666e, { metalness: 0.5, roughness: 0.45 }), trunk: M(0x6b4b33), leaf: M(0x5f8f3e), leaf2: M(0x4f7d35) };
+const netMat = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(150,200,150,0.28)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = 'rgba(40,95,55,0.95)'; g.lineWidth = 2;
   for (let i = 0; i <= 128; i += 12.8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
-  const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: 0.05, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
+  const tx = new T.CanvasTexture(c); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4; return new T.MeshStandardMaterial({ map: tx, transparent: true, side: T.DoubleSide, roughness: 0.95, depthWrite: false }); })();
 const netGeo = (w, h) => { const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return g; };
 const tube = (len, r) => new T.CylinderGeometry(r, r, len, 8);
 function bar(a, b, m, parent, r = 0.028) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz); if (L < 0.01) return; const o = new T.Mesh(tube(L, r), m);
@@ -575,8 +580,15 @@ function buildScaffold(model, kind) {
       if (kind === 'dach' && r.kindTop[i].guard > 1.01) { const top = Math.max(...ds), h = r.kindTop[i].guard, L = lifts[lifts.length - 1]; const kons = r.kindTop[i].kons, off = kons ? 1.31 : 0.95; const p0 = pAt(a0, off), p1 = pAt(a1, off), pm = pAt(am, off + 0.01);
         if (kons) { const [kx, kz] = pAt(am, 1.13); const kd = add(new T.BoxGeometry(f - 0.04, 0.06, 0.34), mat.deck, kx, top + 0.03, kz, L); kd.rotation.y = -ang; for (const a of [a0, a1]) { const q0 = pAt(a, 0.95), q1 = pAt(a, 1.31); bar([q0[0], top - 0.5, q0[1]], [q1[0], top, q1[1]], mat.steel, L, 0.025); bar([q0[0], top, q0[1]], [q1[0], top, q1[1]], mat.steel, L, 0.025); } }
         for (const q of [p0, p1]) bar([q[0], kons ? top : top + 1, q[1]], [q[0], top + h, q[1]], mat.steel, L, 0.03); bar([p0[0], top + h, p0[1]], [p1[0], top + h, p1[1]], mat.steel, L, 0.022);
-        if (r.kindTop[i].flat) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }
-        const pl = new T.Mesh(netGeo(f - 0.05, h - 0.2), netMat); pl.position.set(pm[0], top + 0.1 + (h - 0.2) / 2, pm[1]); pl.rotation.y = -ang; L.add(pl); } });
+        if (!r.kindTop[i].net) { bar([p0[0], top + h - 0.5, p0[1]], [p1[0], top + h - 0.5, p1[1]], mat.steel, L, 0.022); return; }
+        bar([p0[0], top + 0.15, p0[1]], [p1[0], top + 0.15, p1[1]], mat.steel, L, 0.02); } });
+    // continuous Schutznetz along each run section + Endpfosten
+    if (kind === 'dach') { const L = lifts[lifts.length - 1]; let i = 0;
+      while (i < n) { if (!(r.kindTop[i] && r.kindTop[i].net && r.decks[i].length)) { i++; continue; } let j = i; while (j + 1 < n && r.kindTop[j + 1] && r.kindTop[j + 1].net && r.decks[j + 1].length) j++;
+        const top = Math.max(...r.decks[i]), h = r.kindTop[i].guard, off = r.kindTop[i].kons ? 1.31 : 0.95, s0 = r.bnd[i], s1 = r.bnd[j + 1], len = s1 - s0, mid = pAt((s0 + s1) / 2, off + 0.02);
+        const pl = new T.Mesh(netGeo(len, h - 0.15), netMat); pl.position.set(mid[0], top + 0.15 + (h - 0.15) / 2, mid[1]); pl.rotation.y = -ang; L.add(pl);
+        for (const s of [s0, s1]) { const q = pAt(s, off), qi = pAt(s, off - 0.65); bar([q[0], top, q[1]], [q[0], top + h + 0.05, q[1]], mat.endpost, L, 0.045); bar([qi[0], top, qi[1]], [q[0], top + h * 0.6, q[1]], mat.endpost, L, 0.025); }
+        i = j + 1; } }
     for (let i = 0; i < n; i += 5) { const ds = r.decks[i]; for (const y of ds) { const a = pAt(r.bnd[i], 0.95), b = pAt(r.bnd[i + 1], 0.95); bar([a[0], y - 2, a[1]], [b[0], y, b[1]], mat.steel, lifts[li(y)], 0.024); } }
     if (n >= 2 && r.decks.some(d => d.length)) { const mid = pAt((r.bnd[0] + r.bnd[n]) / 2, 2.2); tags.push({ p: [mid[0], Math.max(...r.decks.flat()) + 1.8, mid[1]], t: r.name, c: '' }); }
     r.blocked.forEach((b, i) => { if (b && r.decks[i].length) { const q = pAt((r.bnd[i] + r.bnd[i + 1]) / 2, 1.2); tags.push({ p: [q[0], Math.max(...r.decks[i]) + 1.4, q[1]], t: 'Hindernis', c: 'warn', kol: true }); } });

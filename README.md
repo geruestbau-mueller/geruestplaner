@@ -40,7 +40,7 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 - Umlauf: Wo ein Lauf um die Ecke in den nächsten übergeht, entfällt der Stirnseitenschutz (`joinStart`/`joinEnd`).
 - Dachüberstand: nicht in LoD2, Vorgabe 0,50 m; in `intern.html` vom Bauleiter änderbar (Feld „Dachüberstand“). Bei Testhaus (Ist-Wert 0,80 m) streute die Messung aus dem TrueDOP zwischen 0,3 und 1,1 m → nicht automatisch verwenden. Abstand Traufkante–Schutzwand mindestens 0,30 m, sonst Konsole 0,36 m außen (wird in der Materialliste gezählt).
 - Hang: Ausgleich mit Rahmen 2,00 m bzw. Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0–0,60 m.
-- Dachgerüst: Schutzwand 2,00 m mit Dachfangnetz an den Traufen, Seitenschutz mit Netz am Ortgang bis 1,00 m über Dachlinie. Flachdach (roofType 1000 oder < 5°): umlaufend Seitenschutz bis 1,00 m über Dachkante, keine Schutzwand.
+- Dachgerüst (wie Rux-Konfigurator): Schutzwand 2,00 m an den Traufen mit durchgehendem Schutznetz je Laufabschnitt, Schutzwandpfosten je Stiel, Netz-Endpfosten an beiden Enden; Ortgang nur Geländer bis 1,00 m über Dachlinie. Flachdach (roofType 1000 oder < 5°): umlaufend Seitenschutz bis 1,00 m über Dachkante, keine Schutzwand.
 - Mehrteilige Gebäude: eingerüstet wird der gemeinsame Außenumriss aller Gebäudeteile (`GP.outline`).
 - Bäume: Spitze im Oberflächenmodell > 3,5 m über Gelände **und** grün im Luftbild (Excess Green ≥ 0,06). Filtert Materialstapel, Regale, Kräne.
 - Photovoltaik: Gerüst mit Fangnetz nur an der vom Kunden gewählten Traufseite (Aufstieg und Ortgang noch offen).
