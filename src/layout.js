@@ -150,13 +150,18 @@ const GP = (() => {
     const dormers = [];
     if (raw.dom) {
       const fein = raw.ndom && raw.ndom.cell < 0.75; // nDOM 0,5 m (Höhe über Gelände) statt DOM 1 m, wenn vorhanden
-      const D = fein ? raw.ndom : raw.dom, cells = [], idx = {}, gAbs = sampler(raw.dgm);
+      const D = fein ? raw.ndom : raw.dom, cells = [], idx = {}, gAbs = sampler(raw.dgm), all = [];
       const greenAt = typeof raw.greenAt === 'function' ? raw.greenAt : (raw.green && !fein ? (i, j) => raw.green[j * D.w + i] : null);
       const edgeDist = (X, Z) => Math.min(...edges.map(e => { const t = Math.max(0, Math.min(e.L, (X - e.a[0]) * e.u[0] + (Z - e.a[1]) * e.u[1])); return Math.hypot(X - (e.a[0] + e.u[0] * t), Z - (e.a[1] + e.u[1] * t)); }));
       for (let j = 0; j < D.h; j++) for (let i = 0; i < D.w; i++) {
         const E = D.x0 + (i + 0.5) * D.cell, N = D.y1 - (j + 0.5) * D.cell; const [X, Z] = F.loc(E, N);
         if (!fpIn(X, Z) || edgeDist(X, Z) < 0.6) continue; const r = roofAt(X, Z); if (r === null) continue;
-        const v = D.f[j * D.w + i]; if (!(v > -50 && v < 200)) continue; const res = (fein ? gAbs(E, N) + v : v) - Z0 - r; if (res < 0.45 || res > 6) continue;
+        const v = D.f[j * D.w + i]; if (!(v > -50 && v < 200)) continue; const res0 = (fein ? gAbs(E, N) + v : v) - Z0 - r;
+        const pi = roofP.findIndex(q => inPoly(X, Z, q.poly)); all.push({ i, j, X, Z, res0, r, pi, E, N }); }
+      // systematischen Versatz je Dachfläche abziehen (Oberflächenmodell und 3D-Modell stammen aus verschiedenen Jahren/Verfahren)
+      const bias = {}; for (const c of all) (bias[c.pi] = bias[c.pi] || []).push(c.res0);
+      for (const k in bias) { const a = bias[k].sort((x, y) => x - y); bias[k] = a[Math.floor(a.length / 2)]; }
+      for (const c of all) { const { i, j, X, Z, r, E, N } = c; const res = c.res0 - (Math.abs(bias[c.pi]) < 1.0 ? bias[c.pi] : 0); if (res < 0.45 || res > 6) continue;
         if (greenAt) { const g = typeof raw.greenAt === 'function' ? greenAt(E, N) : greenAt(i, j); if (g !== null && g > 0.06) continue; }
         idx[i + ',' + j] = cells.length; cells.push({ i, j, X, Z, res, r });
       }
