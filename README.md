@@ -36,7 +36,7 @@ Gemessen an drei Testadressen: 1,7 s, 2,7 s und 1,9 s.
 
 - Rux Super 65: Wandabstand 0,30 m, Regelfeld 2,50 m, je Seite ein Passfeld 3,00 / 2,00 / 1,50 / 1,00 m; längere Seiten laufen an den Ecken durch.
 - Malergerüst: alle 2 m eine Lage, ein gemeinsames Ebenenraster fürs ganze Haus, oberste Lage 1,00 m unter der Haupttraufe, Giebel treppen ab. Erste Lage frühestens 1,50 m über dem tiefsten Geländepunkt des Feldes (auf der hohen Seite mind. 0,50 m Luft), Ziel rund 2,40 m: Das gemeinsame Raster wird dafür verschoben: oberste Lage 1,00–2,00 m unter der Traufe (Malergerüst) bzw. 1,00–1,50 m (Dachgerüst). Felder mit erster Lage über 2,80 m bekommen einen Hinweis.
-- Giebel: Feldeinteilung symmetrisch zum First, ein Feld mittig unter dem First, Passfelder außen.
+- Giebel: Feldeinteilung symmetrisch zum First, ein Feld mittig unter dem First, Passfelder außen. Giebellagen enden 0,20 m unter der Dachlinie am niedrigeren Stiel des Feldes (Dachüberstand), Lagen über Traufhöhe links/rechts gespiegelt.
 - Umlauf: Wo ein Lauf um die Ecke in den nächsten übergeht, entfällt der Stirnseitenschutz (`joinStart`/`joinEnd`).
 - Dachüberstand: nicht in LoD2, Vorgabe 0,50 m; in `intern.html` vom Bauleiter änderbar (Feld „Dachüberstand“). Bei Testhaus (Ist-Wert 0,80 m) streute die Messung aus dem TrueDOP zwischen 0,3 und 1,1 m → nicht automatisch verwenden. Abstand Traufkante–Schutzwand mindestens 0,30 m, sonst Konsole 0,36 m außen (wird in der Materialliste gezählt).
 - Hang: Ausgleich mit Rahmen 2,00 m bzw. Ausgleichsrahmen 1,00 / 0,50 m, Spindeln 0–0,60 m.

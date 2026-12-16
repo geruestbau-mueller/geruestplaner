@@ -328,7 +328,7 @@ const GP = (() => {
         const a0 = bnd[i], a1 = bnd[i + 1]; const rs = [roofLine(e, a0), roofLine(e, (a0 + a1) / 2), roofLine(e, a1)].filter(v => v !== null);
         const rmin = rs.length ? Math.min(...rs) : eaveMain, rmax = rs.length ? Math.max(...rs) : eaveMain, rc = roofLine(e, (a0 + a1) / 2) ?? rmin;
         const gable = rmax - rmin > 0.5 || (e.rmax - e.rmin > 0.8);
-        const limit = gable ? Math.max(rc - 0.2, rmin - 0.5) : rmin - 0.5;
+        const limit = gable ? rmin - 0.2 : rmin - 0.5; // gable: inner Stiele stay 0.20 m below the roof line at both ends of the field
         const lim2 = Math.max(limit, dormerLimit(e, a0, a1));
         const gref = RULE === 'avg' ? (gmin + gmax) / 2 : RULE === 'min' ? gmin : gmax;
         const ds = GRID.filter(L => L >= gref + FIRST_MIN && L >= gmax + 0.5 && L <= lim2 + 0.01);
@@ -340,6 +340,7 @@ const GP = (() => {
         if (blk && ds.length) collisions++;
         run.decks.push(ds); run.blocked.push(blk); run.kindTop.push({ gable, rmax, rmin });
       });
+      if (sym) { const n = run.decks.length; for (let i = 0; i < Math.floor(n / 2); i++) { const j = n - 1 - i, hi = y => y > TOP + 0.01, both = y => run.decks[i].some(z => Math.abs(z - y) < 0.01) && run.decks[j].some(z => Math.abs(z - y) < 0.01); if (!run.blocked[i] && !run.blocked[j]) { run.decks[i] = run.decks[i].filter(y => !hi(y) || both(y)); run.decks[j] = run.decks[j].filter(y => !hi(y) || both(y)); } } }
       run.leiter = (e === longest && fl.length >= 3) ? 1 : null;
       runs.push(run);
     }
